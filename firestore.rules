@@ -8,7 +8,12 @@ rules_version = '2';
 //   meta/directory  one doc: { <uid>: { name, unit, about, ... } }  each verified resident writes only their own key
 //   requests/<uid>  join requests with a note for the admin          the requester and the admin
 //   posts/<id>      board posts, with RSVPs in r.<uid> and comments in c.<uid>
-//   kudos/<id>      thank-you wall
+//   meta/lastpost   one doc: { <uid>: <serverTime of last free post> }  each resident stamps only their own key
+//   feedback/<id>   questions, comments & concerns; only the admin can read them
+//   kudos/<id>      old thank-you wall notes (the wall was removed; no new notes)
+//
+// Flood control: one post per 24 hours per resident. A post marked pending:true can be
+// made any time, but only shows once the admin approves it. The admin has no limit.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -23,6 +28,19 @@ service cloud.firestore {
         || (signedIn() && exists(verifiedPath()) && request.auth.uid in get(verifiedPath()).data);
     }
     function onlyMyKey(newMap, oldMap) { return newMap.diff(oldMap).affectedKeys().hasOnly([request.auth.uid]); }
+    function lastpostPath() { return /databases/$(database)/documents/meta/lastpost; }
+    // A free (not pending) post must stamp meta/lastpost in the same write, and the previous
+    // stamp must be more than 24 hours old.
+    function freePostAllowed() {
+      let before = exists(lastpostPath()) ? get(lastpostPath()).data : {};
+      return existsAfter(lastpostPath())
+        && getAfter(lastpostPath()).data.get(request.auth.uid, null) == request.time
+        && (!(request.auth.uid in before) || before[request.auth.uid] < request.time - duration.value(24, 'h'));
+    }
+    // each resident keeps at most 30 comments on any one post
+    function commentCapOk() {
+      return !(request.auth.uid in request.resource.data.c) || request.resource.data.c[request.auth.uid].size() <= 30;
+    }
 
     match /meta/verified {
       allow read: if signedIn();
@@ -42,6 +60,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /meta/lastpost {
+      allow read: if isVerified();
+      // residents can only set their own stamp, and only to the current server time
+      allow create: if isAdmin()
+        || (isVerified() && request.resource.data.keys().hasOnly([request.auth.uid])
+            && request.resource.data[request.auth.uid] == request.time);
+      allow update: if isAdmin()
+        || (isVerified() && onlyMyKey(request.resource.data, resource.data)
+            && request.resource.data.get(request.auth.uid, null) == request.time);
+      allow delete: if isAdmin();
+    }
+
     match /requests/{uid} {
       allow read, delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -55,24 +85,36 @@ service cloud.firestore {
         && request.resource.data.author == request.auth.uid
         && request.resource.data.title is string && request.resource.data.title.size() <= 120
         && request.resource.data.r == {} && request.resource.data.c == {}
-        && (request.resource.data.kind != 'hoa' || isAdmin());
+        && (request.resource.data.kind != 'hoa' || isAdmin())
+        && request.resource.data.pending is bool
+        && (isAdmin() || request.resource.data.pending == true || freePostAllowed());
       allow update: if isAdmin()
-        // the author edits their own post, but not other people's RSVPs or comments
+        // the author edits their own post, but not other people's RSVPs or comments,
+        // and can't approve it themselves
         || (isVerified() && resource.data.author == request.auth.uid
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['author', 'r', 'c'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['author', 'r', 'c', 'pending'])
             && (request.resource.data.kind != 'hoa' || isAdmin()))
         // anyone verified adds or removes only their own RSVP and their own comments
         || (isVerified()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r', 'c'])
             && onlyMyKey(request.resource.data.r, resource.data.r)
-            && onlyMyKey(request.resource.data.c, resource.data.c));
+            && onlyMyKey(request.resource.data.c, resource.data.c)
+            && commentCapOk());
       allow delete: if isAdmin() || (isVerified() && resource.data.author == request.auth.uid);
+    }
+
+    // questions, comments & concerns: private notes to the admin
+    match /feedback/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isVerified() && request.resource.data.author == request.auth.uid
+        && request.resource.data.keys().hasOnly(['author', 'text', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000;
     }
 
     match /kudos/{id} {
       allow read: if isVerified();
-      allow create: if isVerified() && request.resource.data.author == request.auth.uid
-        && request.resource.data.text is string && request.resource.data.text.size() <= 280;
+      allow create: if false;   // the thank-you wall was removed
       allow delete: if isAdmin() || (isVerified() && resource.data.author == request.auth.uid);
     }
   }

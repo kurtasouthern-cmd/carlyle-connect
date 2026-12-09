@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, writeBatch, serverTimestamp, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=9";
 
 const KINDS={
@@ -25,7 +25,7 @@ const tags=s=>String(s||"").split(",").map(x=>x.trim()).filter(Boolean);
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 let auth,db,me=null,authUser=null,isAdmin=false;
-let members={},verified={},posts={},kudos={},requests={},myReq=null,dirLoaded=false;
+let members={},verified={},posts={},kudos={},requests={},lastpost={},feedback={},myReq=null,dirLoaded=false;
 let tab=location.hash.slice(1)||"home",q="",editing=null,kind="event";const openThreads=new Set(),openBodies=new Set();
 let unsubs=[];
 
@@ -48,6 +48,10 @@ function flagged(...texts){
     const m=s.match(BAD_RE)||joined.match(BAD_RE);if(m)return m[0]}
   return null}
 const modMsg=w=>`Let's keep Carlyle Connect friendly. Please reword “${w}” and try again.`;
+// one post per 24 hours; anything more waits for the admin's approval (enforced in firestore.rules too)
+const DAY_MS=864e5;
+const canPostNow=()=>isAdmin||!lastpost[me]||Date.now()-lastpost[me]>=DAY_MS;
+const nextFreeAt=()=>new Date((lastpost[me]||0)+DAY_MS).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
 const save=p=>p.catch(e=>{console.error(e);toast(e.code==="permission-denied"?"You don't have permission to do that yet.":"That didn't save. Check your connection and try again.")});
 
 if(firebaseConfig.apiKey.startsWith("PASTE")){fail("Setup isn't finished: the Firebase settings in config.js still need to be filled in.")}
@@ -57,7 +61,7 @@ else{
   try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=initializeFirestore(app,{})}
   onAuthStateChanged(auth,u=>{stopAll();authUser=u;me=u?.uid||null;
     isAdmin=!!u&&u.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase()&&u.emailVerified;
-    members={};verified={};posts={};kudos={};requests={};myReq=null;dirLoaded=false;
+    members={};verified={};posts={};kudos={};requests={};lastpost={};feedback={};myReq=null;dirLoaded=false;
     if(!u)return authView();
     $("#main").innerHTML=`<div class="panel"><h2>Opening the lobby…</h2></div>`;
     let gotV=false,gotR=false;
@@ -74,7 +78,8 @@ function listenAll(){
   unsubs.push(onSnapshot(doc(db,"meta","directory"),s=>{members=s.exists()?{...s.data()}:{};dirLoaded=true;render()},e=>{dirLoaded=true;err("directory")(e);render()}));
   // only posts that haven't expired: past events and old giveaways drop off on their own
   unsubs.push(onSnapshot(query(collection(db,"posts"),where("exp",">=",today())),s=>{const o={};s.forEach(d=>o[d.id]=d.data());posts=o;render()},err("posts")));
-  unsubs.push(onSnapshot(query(collection(db,"kudos"),orderBy("at","desc"),limit(60)),s=>{const o={};s.forEach(d=>o[d.id]=d.data());kudos=o;render()},err("kudos")));
+  unsubs.push(onSnapshot(doc(db,"meta","lastpost"),s=>{const d=s.exists()?s.data({serverTimestamps:"estimate"}):{};lastpost=Object.fromEntries(Object.entries(d).map(([k,v])=>[k,v?.toMillis?v.toMillis():Number(v)||0]));render()},err("lastpost")));
+  if(isAdmin)unsubs.push(onSnapshot(collection(db,"feedback"),s=>{const o={};s.forEach(d=>o[d.id]=d.data());feedback=o;render()},err("feedback")));
   if(isAdmin)unsubs.push(onSnapshot(collection(db,"requests"),s=>{const o={};s.forEach(d=>o[d.id]=d.data());requests=o;render()},err("requests")));
 }
 const amVerified=()=>isAdmin||!!verified[me];
@@ -112,7 +117,7 @@ function previewCards(){return `<h2 class="sec" style="text-align:center">What's
   ["🧰","Free, sell & borrow","Give away or sell what you don't need, and lend the ladder you use twice a year."],
   ["🔧","Recommendations","Handymen, plumbers and sitters that neighbors have actually used."]
 ].map(([i,t,d])=>`<div class="card"><div class="date ico" aria-hidden="true">${i}</div><h3>${t}</h3><p class="meta" style="grid-column:2">${d}</p></div>`).join("")}</div>`}
-function hideChrome(){$("#nav").hidden=true;$("#newBtn").hidden=true;$("#thankBtn").hidden=true;$("#meLine").textContent="";$("#outBtn").hidden=!authUser}
+function hideChrome(){$("#nav").hidden=true;$("#qLink").hidden=true;$("#newBtn").hidden=true;$("#thankBtn").hidden=true;$("#meLine").textContent="";$("#outBtn").hidden=!authUser}
 
 /* ---------- helpers ---------- */
 const cleanUnit=u=>String(u||"").replace(/^\s*(unit|apt\.?|#)\s*/i,"").replace(/\s*unit\s*$/i,"").trim().toUpperCase();
@@ -123,7 +128,7 @@ const first=id=>members[id]?.name?.split(" ")[0]||"Neighbor";
 const nameOf=id=>{const m=members[id];return m?`${m.name||"Neighbor"} (${cleanUnit(m.unit)||"?"})`:"A former neighbor"};
 const avatar=id=>{const n=members[id]?.name||requests[id]?.name||"?";let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return `<div class="av" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(n.trim()[0]?.toUpperCase()||"?")}</div>`};
 const neighbors=()=>Object.keys(members).filter(isVer);
-const allPosts=()=>Object.entries(posts).filter(([,p])=>isVer(p.author)&&KINDS[p.kind]).map(([id,p])=>({...p,key:id}));
+const allPosts=()=>Object.entries(posts).filter(([,p])=>isVer(p.author)&&KINDS[p.kind]&&(!p.pending||p.author===me||isAdmin)).map(([id,p])=>({...p,key:id}));
 const responders=key=>Object.keys(posts[key]?.r||{}).filter(isVer);
 const threadOf=key=>Object.entries(posts[key]?.c||{}).filter(([a])=>isVer(a)).flatMap(([a,list])=>(list||[]).map(c=>({...c,author:a}))).sort((x,y)=>x.at-y.at);
 const allKudos=()=>Object.entries(kudos).filter(([,k])=>isVer(k.author)).map(([id,k])=>({...k,id})).sort((a,b)=>b.at-a.at);
@@ -142,7 +147,7 @@ function render(){
   const mine=members[me];
   if(!mine)return joinView(myReq||{});
   $("#meLine").textContent=`${mine.name} · Unit ${cleanUnit(mine.unit)}${isAdmin?" · Admin":""}`;
-  $("#nav").hidden=false;$("#newBtn").hidden=false;$("#thankBtn").hidden=true;
+  $("#nav").hidden=false;$("#newBtn").hidden=false;$("#thankBtn").hidden=true;$("#qLink").hidden=false;
   boardView();
   document.querySelectorAll("[data-cin]").forEach(i=>{if(keep[i.dataset.cin])i.value=keep[i.dataset.cin]});
   if(focusId)document.querySelector(`[data-cin="${CSS.escape(focusId)}"]`)?.focus();
@@ -221,7 +226,7 @@ function card(p){
   const bits=[p.where,t,p.cat].filter(Boolean).map(esc).join(" · ");
   const contact=members[p.author]?.contact;
   return `<article class="card ${p.closed?"closed":""}">${date}
-   <div class="kind">${esc(K.label)}${p.price?` <span class="tag">${esc(/^[0-9]/.test(p.price)?"$"+p.price:p.price)}</span>`:""} ${p.closed?`<span class="tag done">${esc(K.close[1])}</span>`:""}</div>
+   <div class="kind">${esc(K.label)}${p.price?` <span class="tag">${esc(/^[0-9]/.test(p.price)?"$"+p.price:p.price)}</span>`:""} ${p.closed?`<span class="tag done">${esc(K.close[1])}</span>`:""}${p.pending?` <span class="tag wait">Waiting for approval</span>`:""}</div>
    <h3>${esc(p.title)}</h3>
    <div class="meta">${bits?bits+"<br>":""}${esc(nameOf(p.author))} · ${ago(p.at)}</div>
    ${p.body?`<p class="body ${p.body.length>320&&!openBodies.has(p.key)?"clamp":""}">${esc(p.body)}</p>${p.body.length>320?`<div class="acts" style="margin-top:0"><button class="btn link sm" data-more="${esc(p.key)}">${openBodies.has(p.key)?"Show less":"Read more"}</button></div>`:""}`:""}
@@ -232,6 +237,7 @@ function card(p){
     ${!mine&&!p.closed?`<button class="btn sm ${iDid?"on":""}" data-r="${esc(p.key)}">${iDid?"✓ ":""}${esc(K.resp)}</button>`:""}
     <button class="btn sm link" data-th="${esc(p.key)}">💬 ${th.length?th.length+" comment"+(th.length>1?"s":""):"Comment"}</button>
     ${mine&&K.close?`<button class="btn sm" data-close="${esc(p.key)}">${p.closed?"Reopen":esc(K.close[0])}</button>`:""}
+    ${p.pending&&isAdmin?`<button class="btn sm pri" data-approve="${esc(p.key)}">Approve</button>`:""}
     ${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}
     ${mine||isAdmin?`<button class="btn sm" data-del="${esc(p.key)}">${mine?"Delete":"Remove"}</button>`:""}
    </div>
@@ -241,6 +247,7 @@ function card(p){
 }
 
 function homeView(ps){
+  ps=ps.filter(p=>!p.pending);
   const me_=members[me],nb=neighbors(),h=new Date().getHours();
   const greet=h<12?"Good morning":h<18?"Good afternoon":"Good evening";
   const ev=ps.filter(p=>p.kind==="event"||p.kind==="outing").sort(byDate);
@@ -253,7 +260,9 @@ function homeView(ps){
   const next=ev[0];
   const line=next?`Next up: <b>${esc(next.title)}</b> on ${new Date(next.date+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}.`:"Nothing's on the calendar yet. Why not plan the first get-together?";
   const share=ps.filter(p=>KINDS[p.kind].tab==="share"&&!p.closed).length;
-  const recs=ps.filter(p=>p.kind==="rec").sort((a,b)=>b.at-a.at);
+  const fb=Object.entries(feedback).filter(([,m])=>isVer(m.author)).map(([id,m])=>({...m,id})).sort((x,y)=>y.at-x.at);
+  const waiting=allPosts().filter(p=>p.pending).sort((a,b)=>a.at-b.at);
+  const recs=ps.filter(p=>p.kind==="rec"&&!p.pending).sort((a,b)=>b.at-a.at);
   const recItem=p=>`<button class="recMini" data-t="recs"><b>${esc(p.title)}</b>${p.cat?`<span>${esc(p.cat)}</span>`:""}${p.contact?`<span class="rc">${esc(p.contact)}</span>`:""}</button>`;
   const sec=(title,link,body)=>`<div class="secHd"><h2 class="sec">${title}</h2>${link||""}</div><div style="margin-top:12px">${body}</div>`;
   $("#main").innerHTML=`<section class="hero"><div><h2>${greet}, ${esc(first(me))}.</h2><p>${line}</p>
@@ -262,10 +271,13 @@ function homeView(ps){
      <div class="stat"><b>${recs.length}</b><span>${recs.length===1?"recommendation":"recommendations"} from neighbors</span></div><div class="stat"><b>${share}</b><span>${share===1?"thing":"things"} to take, buy or borrow</span></div></div></section>
    ${!me_.about&&!me_.interests?`<div class="nudge"><p><b>Help neighbors get to know you.</b> Add a line about yourself and a few interests, so people who share them can find you.</p><button class="btn pri" data-editme>Finish my profile</button></div>`:""}
    <div class="cols"><div>
+    ${isAdmin&&waiting.length?sec("Waiting for your approval","",`<p class="note" style="margin:0 0 10px">These neighbors already posted in the last 24 hours. Approve to put a post on the board, or remove it.</p><div class="feed">${waiting.map(card).join("")}</div>`):""}
     ${sec("Coming up",ev.length>3?'<button class="btn link" data-t="events">See all</button>':"",ev.length?`<div class="feed">${ev.slice(0,3).map(card).join("")}</div>`:`<div class="empty">No events yet. A potluck or game night in the common room is an easy first one.<br><br><button class="btn pri" data-new="event">Plan one</button></div>`)}
     ${help.length?sec("Neighbors who could use a hand","",`<div class="feed">${help.slice(0,3).map(card).join("")}</div>`):""}
     ${sec("Ideas for the building",'<button class="btn link" data-new="idea">Suggest an idea</button>',ideas.length?`<div class="feed">${ideas.map(card).join("")}</div>`:`<p class="note" style="margin:0">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`)}
    </div><aside>
+    ${isAdmin?sec("Questions, comments & concerns","",fb.length?`<div class="feed">${fb.map(m=>`<div class="qmsg"><p>${esc(m.text)}</p><div class="note">${esc(nameOf(m.author))} · ${ago(m.at)} <button class="btn link sm" data-dq="${esc(m.id)}">Done</button></div></div>`).join("")}</div>`:`<p class="note" style="margin:0">No messages. Questions, comments and concerns that neighbors send you will show up here.</p>`)
+      :`<div class="qbox"><h3>Questions, comments or concerns?</h3><p class="note">Send a private note to the site admin. Only the admin sees it.</p><button class="btn pri" data-q>Send a note</button></div>`}
     ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">Say hello when you see them around the building.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
     ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="rec">Recommend someone</button></div>`)}
    </aside></div>`;
@@ -315,7 +327,7 @@ function openComposer(k,p){
   $("#fTitle").value=p?.title||"";$("#fDate").value=p?.date||"";$("#fTime").value=p?.time||"";
   $("#fWhere").value=p?.where??"";$("#fPrice").value=p?.price||"";$("#fBody").value=p?.body||"";$("#fContact").value=p?.contact||"";
   $("#fCat").innerHTML=CATS.map(c=>`<option ${p?.cat===c?"selected":""}>${c}</option>`).join("");
-  $("#fMsg").textContent="";setKind(kind,!p);$("#dlg").showModal();$("#fTitle").focus();
+  $("#fMsg").textContent=!p&&!canPostNow()?`You've already posted in the last 24 hours, so this one will go to the admin for approval. (You can post freely again ${nextFreeAt()}.)`:"";setKind(kind,!p);$("#dlg").showModal();$("#fTitle").focus();
 }
 function setKind(k,fresh){
   kind=k;const K=KINDS[k];
@@ -343,9 +355,13 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
   $("#dlg").close();
   // when a post drops off the board: events after their date, recommendations never, everything else after 60 days
   p.exp=kind==="rec"?"9999-12-31":(K.dated&&p.date)?p.date:(editing?.exp&&editing.exp>=today()?editing.exp:plusDays(60));
-  save(editing?updateDoc(doc(db,"posts",editing.key),p):addDoc(collection(db,"posts"),{...p,author:me,r:{},c:{}}));
+  let msg="Post updated.";
+  if(editing)save(updateDoc(doc(db,"posts",editing.key),p));
+  else if(isAdmin){save(addDoc(collection(db,"posts"),{...p,author:me,r:{},c:{},pending:false}));msg="Posted to the board."}
+  else if(canPostNow()){const b=writeBatch(db);b.set(doc(collection(db,"posts")),{...p,author:me,r:{},c:{},pending:false});b.set(doc(db,"meta","lastpost"),{[me]:serverTimestamp()},{merge:true});save(b.commit());msg="Posted to the board."}
+  else{save(addDoc(collection(db,"posts"),{...p,author:me,r:{},c:{},pending:true}));msg="Sent to the admin. It will appear once it's approved."}
   if(!editing&&tab!=="home")tab=K.tab;
-  toast(editing?"Post updated.":"Posted to the board.");
+  toast(msg);
 });
 
 /* ---------- thanks composer ---------- */
@@ -365,6 +381,12 @@ $("#tform").addEventListener("submit",e=>{e.preventDefault();
   $("#tdlg").close();save(addDoc(collection(db,"kudos"),k));toast(k.type==="welcome"?"Welcome posted!":"Posted to the thank-you wall.");
 });
 
+$("#qform").addEventListener("submit",e=>{e.preventDefault();
+  const text=$("#qText").value.trim();if(!text){$("#qMsg").textContent="Write your note first.";return}
+  {const w=flagged(text);if(w){$("#qMsg").textContent=modMsg(w);return}}
+  $("#qdlg").close();save(addDoc(collection(db,"feedback"),{author:me,text,at:Date.now()}));toast("Sent to the site admin. Thanks for letting us know.");
+});
+
 /* ---------- events ---------- */
 const confirmed=new Set();
 document.addEventListener("submit",e=>{const f=e.target.closest("[data-cf]");if(!f)return;e.preventDefault();
@@ -379,6 +401,8 @@ document.addEventListener("click",e=>{
   if(b.id==="outBtn")return signOut(auth);
   if(b.id==="newBtn")return openComposer(defKind());
   if(b.id==="thankBtn")return openThanks();
+  if(b.id==="qLink"||b.hasAttribute("data-q")){$("#qText").value="";$("#qMsg").textContent="";$("#qdlg").showModal();return $("#qText").focus()}
+  if(b.dataset.dq){save(deleteDoc(doc(db,"feedback",b.dataset.dq)));return toast("Marked done.")}
   if(b.hasAttribute("data-editme"))return joinView(members[me]);
   if(d.new)return openComposer(d.new);
   if(d.t){render.force=true;tab=d.t;q="";$("#q").value="";history.replaceState(null,"","#"+tab);render();return scrollTo({top:0})}
@@ -390,6 +414,7 @@ document.addEventListener("click",e=>{
   if(d.edit){const p=allPosts().find(x=>x.key===d.edit);if(p)openComposer(p.kind,p);return}
   if(d.close){const p=posts[d.close];if(!p)return;save(updateDoc(doc(db,"posts",d.close),{closed:!p.closed}));
     return}
+  if(d.approve){save(updateDoc(doc(db,"posts",d.approve),{pending:false}));return toast("Approved. It's on the board now.")}
   if(d.del||d.no||d.un||d.dc||d.dk){
     const k=d.del||d.no||d.un||d.dc||d.dk;if(!confirmed.has(k)){confirmed.add(k);b.textContent="Tap again to confirm";setTimeout(()=>confirmed.delete(k),4000);return}
     confirmed.delete(k);

@@ -63,7 +63,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .search{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:10px}
 .search input{flex:1 1 240px;min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:16px}
 .note{font-size:14px;color:var(--mute)}
-.site-ft{margin-top:40px;padding-top:18px;padding-bottom:32px;border-top:1px solid var(--line)}.site-ft p{margin:0;font-size:13px;color:var(--mute);text-align:center}
+.site-ft{margin-top:40px;padding-top:18px;padding-bottom:32px;border-top:1px solid var(--line)}.qbox{border:1.5px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}.qbox h3{margin:0 0 4px;font-size:17px}.qbox .note{margin:0 0 12px}.qmsg{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}.qmsg p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.site-ft p{margin:0;font-size:13px;color:var(--mute);text-align:center}
 </style>
 <nav class="wrap" id="nav" hidden>
   <div class="tabs" role="tablist" id="tabs"></div>
@@ -99,7 +100,7 @@ main{padding-block:8px 64px}
 .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .ppl{grid-column:1/-1;font-size:14px;color:var(--mute);margin-top:6px}
 .tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--sun);color:#3b2a00}
-.tag.done{background:var(--line);color:var(--ink)}
+.tag.done{background:var(--line);color:var(--ink)}.tag.wait{background:var(--soft);color:var(--coralink);border:1px solid var(--coral)}
 .card.closed{opacity:.62}
 .on{background:var(--teal2)!important;color:var(--bg)!important;border-color:var(--teal2)!important}
 .thread{grid-column:1/-1;border-top:1.5px solid var(--line);margin-top:10px;padding-top:10px;display:grid;gap:8px}
@@ -125,7 +126,7 @@ h2.sec{font-size:26px;margin:32px 0 4px}
 .av{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:800 24px Archivo,sans-serif;color:#fff;grid-row:span 3;align-self:start}
 </style>
 <main class="wrap" id="main"><div class="panel"><h2>Opening the lobby…</h2><p class="note">Loading the board. If this doesn't change, make sure JavaScript is on.</p></div></main>
-<footer class="wrap site-ft"><p>Carlyle Connect is an independent site run by residents. It is not run by, affiliated with or endorsed by the Carlyle HOA, its board or building management. For official notices and HOA business, contact the board or management directly.</p></footer>
+<footer class="wrap site-ft"><p>Carlyle Connect is an independent site run by residents. It is not run by, affiliated with or endorsed by the Carlyle HOA, its board or building management. For official notices and HOA business, contact the board or management directly.</p><p style="margin-top:8px"><button class="btn link sm" id="qLink" hidden>Questions, comments or concerns? Send a note to the site admin</button></p></footer>
 
 <style>
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;background:var(--sunsoft);border-radius:18px;padding:clamp(20px,3.5vw,36px);margin-top:12px}
@@ -170,6 +171,13 @@ dialog::backdrop{background:#0008}
   <p class="msg" id="fMsg"></p>
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Post to the board</button></div>
 </form></dialog>
+<dialog id="qdlg"><form class="dlg" id="qform">
+  <h2 style="font-size:26px">Questions, comments or concerns</h2>
+  <p class="note">This goes privately to the site admin (a resident volunteer), not to the HOA. Your name is included so they can follow up with you.</p>
+  <div class="fld"><label for="qText">Your note</label><textarea id="qText" maxlength="1000" placeholder="A question about the site, an idea, or something that worries you…"></textarea></div>
+  <p class="msg" id="qMsg"></p>
+  <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Send to the admin</button></div>
+</form></dialog>
 <dialog id="tdlg"><form class="dlg" id="tform">
   <h2 id="tTitle" style="font-size:26px">Thank a neighbor</h2>
   <p class="note">Your note goes on the thank-you wall for the whole building to see.</p>
@@ -179,6 +187,6 @@ dialog::backdrop{background:#0008}
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
 </form></dialog>
 
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>
