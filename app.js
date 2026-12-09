@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=11";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, serverTimestamp, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=12";
 
 const KINDS={
   poll:{label:"Owner poll",tab:"votes",ico:"🗳️"},
@@ -14,7 +14,7 @@ const GOALS={
   special:{label:"Call a special meeting",units:34,how:"Owners of 34 units (20% of the votes) can call a special meeting by written request to the Board. Bylaws §2.4."},
   quorum:{label:"Reach a quorum",units:42,how:"A meeting needs 42 units present in person or by proxy (25%) to do business. Bylaws §2.6."},
   majority:{label:"Majority of all owners",units:85,how:"Rejecting a budget or removing a director takes 85 units, a majority of all 168 votes. Bylaws §2.3 and §3.4."},
-  agenda:{label:"Put an amendment to a vote",units:34,how:"When owners of 34 units (20%) propose an amendment to the Declaration or Bylaws, it must go to the owners at the next meeting, whether or not the Board agrees. Declaration §28.1."},
+  agenda:{label:"Put an amendment to a vote",units:34,how:"When owners of 34 units (20%) propose an amendment to the Declaration or Bylaws, it must go to the owners at the next meeting. Declaration §28.1."},
   amend:{label:"Adopt an amendment",units:113,how:"Most amendments pass with the consent of 113 units (67% of the votes), at a meeting or in writing. Declaration §28.1 and §28.2.3."}
 };
 const POWERS=[
@@ -119,6 +119,10 @@ const nameOf=id=>{const m=members[id];return m?`${m.name||"Neighbor"} (${cleanUn
 const avatar=id=>{const n=members[id]?.name||requests[id]?.name||"?";let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return `<div class="av" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(n.trim()[0]?.toUpperCase()||"?")}</div>`};
 const neighbors=()=>Object.keys(members).filter(isVer);
 const allPosts=()=>Object.entries(posts).filter(([,p])=>isVer(p.author)&&KINDS[p.kind]).map(([id,p])=>({...p,key:id}));
+const SIG_VER=1;
+const sigOf=(p,id)=>{const v=p?.r?.[id];return v&&typeof v==="object"&&v.e?v:null};
+const textHash=async p=>{const b=new TextEncoder().encode(p.title+"\n\n"+(p.body||""));const h=await crypto.subtle.digest("SHA-256",b);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("")};
+const sigStatement=(p,unit)=>`I am an owner of unit ${unit}. I sign the proposal titled "${p.title}" exactly as written on Carlyle Connect, and I consent to it. I agree that typing my name below is my electronic signature and has the same effect as my handwritten signature.`;
 const unitsOf=ids=>new Set(ids.map(id=>cleanUnit(members[id]?.unit)).filter(Boolean));
 const pollClosed=p=>p.kind==="poll"&&p.closes&&p.closes<today();
 const responders=key=>Object.keys(posts[key]?.r||{}).filter(isVer);
@@ -222,12 +226,12 @@ function pollBlock(p){
    <div class="ppl note">Informal poll among members. It does not replace an official association vote.</div>`;
 }
 function initBlock(p){
-  const G=GOALS[p.goal]||GOALS.support, rs=responders(p.key), u=unitsOf(rs).size;
+  const G=GOALS[p.goal]||GOALS.support, rs=responders(p.key), u=unitsOf(rs).size, es=rs.filter(id=>sigOf(p,id)), eu=unitsOf(es).size;
   const pct=G.units?Math.min(100,Math.round(u*100/G.units)):0;
-  return `<div class="goal"><div class="gl"><b>${u} unit${u===1?"":"s"}</b> signed on${G.units?` of ${G.units} needed to ${esc(G.label.toLowerCase())}`:""}</div>
+  return `<div class="goal"><div class="gl"><b>${u} unit${u===1?"":"s"}</b> signed on${G.units?` of ${G.units} needed to ${esc(G.label.toLowerCase())}`:""}${eu?` · <b>${eu}</b> signed electronically`:""}</div>
    ${G.units?`<div class="track"><span style="width:${pct}%"></span></div>`:""}
-   <div class="note">${esc(G.how)}${G.units?" Signing here shows support; the official step still has to happen on paper or at a meeting.":""}</div></div>
-   ${rs.length?`<div class="ppl"><b>Signed on:</b> ${rs.map(id=>esc(nameOf(id))).join(", ")}</div>`:""}`;
+   <div class="note">${esc(G.how)}${G.units?" Sign on to show support. Signing electronically records your typed signature on this exact wording; it counts once the association agrees to accept electronic signatures. Signed paper is always accepted.":""}</div></div>
+   ${rs.length?`<div class="ppl"><b>Signed on:</b> ${rs.map(id=>esc(nameOf(id))+(sigOf(p,id)?" ✍️":"")).join(", ")}</div>`:""}`;
 }
 
 function card(p){
@@ -242,7 +246,8 @@ function card(p){
    ${p.body?`<p class="body ${p.body.length>320&&!openBodies.has(p.key)?"clamp":""}">${esc(p.body)}</p>${p.body.length>320?`<div class="acts" style="margin-top:0"><button class="btn link sm" data-more="${esc(p.key)}">${openBodies.has(p.key)?"Show less":"Read more"}</button></div>`:""}`:""}
    ${p.kind==="poll"?pollBlock(p):initBlock(p)}
    <div class="acts">
-    ${p.kind==="init"&&!p.closed?`<button class="btn sm ${iDid?"on":""}" data-r="${esc(p.key)}">${iDid?"✓ Signed on":"Sign on"}</button>`:""}
+    ${p.kind==="init"&&!p.closed?(sigOf(p,me)?`<button class="btn sm on" data-unsign="${esc(p.key)}" title="Tap twice to withdraw your signature">✍️ Signed electronically</button>`:`<button class="btn sm ${iDid?"on":""}" data-r="${esc(p.key)}">${iDid?"✓ Signed on":"Sign on"}</button>${G&&G.units?`<button class="btn sm" data-esign="${esc(p.key)}">✍️ Sign electronically</button>`:""}`):""}
+    ${p.kind==="init"&&(mine||isAdmin)&&rs.some(id=>sigOf(p,id))?`<button class="btn sm link" data-sigcsv="${esc(p.key)}">⬇ Signatures</button>`:""}
     <button class="btn sm link" data-th="${esc(p.key)}">💬 ${th.length?th.length+" comment"+(th.length>1?"s":""):"Discuss"}</button>
     ${mine&&p.kind==="init"?`<button class="btn sm" data-close="${esc(p.key)}">${p.closed?"Reopen":"Close"}</button>`:""}
     ${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}
@@ -351,6 +356,7 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
     if(editing&&Object.keys(editing.r||{}).length&&JSON.stringify(editing.options)!==JSON.stringify(p.options)){$("#fMsg").textContent="People have already voted, so the choices can't change. You can still edit the title, details and closing date.";return}
     const [y,m,d]=p.closes.split("-").map(Number);p.exp=plusDays(30,new Date(y,m-1,d).getTime());
   }else{
+    if(editing&&Object.values(editing.r||{}).some(v=>v&&v.e)&&(p.title!==editing.title||p.body!==(editing.body||""))){$("#fMsg").textContent="Owners have signed this wording electronically, so the title and text can't change. Start a new initiative for new wording.";return}
     p.goal=$("#fGoal").value;p.exp=editing?.exp&&editing.exp>=today()?editing.exp:plusDays(180);
   }
   $("#dlg").close();
@@ -396,13 +402,16 @@ document.addEventListener("click",e=>{
   if(d.th){openThreads.has(d.th)?openThreads.delete(d.th):openThreads.add(d.th);render();if(openThreads.has(d.th))document.querySelector(`[data-cin="${CSS.escape(d.th)}"]`)?.focus();return}
   if(d.vote){const i=d.vote.lastIndexOf("|"),key=d.vote.slice(0,i),n=+d.vote.slice(i+1);const cur=posts[key]?.r?.[me];return save(updateDoc(doc(db,"posts",key),{["r."+me]:cur===n?deleteField():n}))}
   if(d.r){const on=!!posts[d.r]?.r?.[me];return save(updateDoc(doc(db,"posts",d.r),{["r."+me]:on?deleteField():true}))}
+  if(d.esign)return openSign(d.esign);
+  if(d.sigcsv)return exportSigs(d.sigcsv);
   if(d.edit){const p=allPosts().find(x=>x.key===d.edit);if(p)openComposer(p.kind,p);return}
   if(d.close){const p=posts[d.close];if(!p)return;save(updateDoc(doc(db,"posts",d.close),{closed:!p.closed}));
     return}
-  if(d.del||d.no||d.un||d.dc||d.dk){
-    const k=d.del||d.no||d.un||d.dc||d.dk;if(!confirmed.has(k)){confirmed.add(k);b.textContent="Tap again to confirm";setTimeout(()=>confirmed.delete(k),4000);return}
+  if(d.del||d.no||d.un||d.dc||d.dk||d.unsign){
+    const k=d.del||d.no||d.un||d.dc||d.dk||d.unsign;if(!confirmed.has(k)){confirmed.add(k);b.textContent="Tap again to confirm";setTimeout(()=>confirmed.delete(k),4000);return}
     confirmed.delete(k);
     if(d.del)return save(deleteDoc(doc(db,"posts",k)));
+    if(d.unsign)return save(updateDoc(doc(db,"posts",k),{["r."+me]:deleteField()})).then(()=>toast("Your signature was withdrawn."));
     if(d.dc){const [pid,a,cid]=k.split("|");const list=(posts[pid]?.c?.[a]||[]).filter(c=>c.id!==cid);return save(updateDoc(doc(db,"posts",pid),{["c."+a]:list.length?list:deleteField()}))}
     if(d.dk)return save(deleteDoc(doc(db,"kudos",k)));
     if(d.no)return save(deleteDoc(doc(db,"requests",k)));
@@ -413,3 +422,41 @@ document.addEventListener("click",e=>{
 });
 $("#q").addEventListener("input",e=>{q=e.target.value;render()});
 addEventListener("hashchange",()=>{const t=location.hash.slice(1);if(t&&t!==tab){tab=t;render()}});
+
+/* ---------- electronic signatures ---------- */
+let sKey=null;
+function openSign(key){
+  const p=posts[key];if(!p)return;
+  const unit=cleanUnit(members[me]?.unit);
+  if(!unit){toast("Add your unit number to your profile first.");return}
+  sKey=key;
+  $("#sWhat").textContent=`Proposal: ${p.title}`;
+  $("#sStmt").textContent=sigStatement({...p},unit);
+  $("#sName").value=members[me]?.name||"";$("#sOk").checked=false;$("#sMsg").textContent="";
+  $("#sdlg").showModal();$("#sName").focus();
+}
+$("#sCancel").addEventListener("click",()=>$("#sdlg").close());
+["#sName","#sOk"].forEach(x=>$(x).addEventListener("input",()=>$("#sMsg").textContent=""));
+$("#sform").addEventListener("submit",async e=>{e.preventDefault();
+  const p=posts[sKey];if(!p){$("#sdlg").close();return}
+  const name=$("#sName").value.trim().replace(/\s+/g," "),unit=cleanUnit(members[me]?.unit);
+  if(name.length<3||!name.includes(" ")){$("#sMsg").textContent="Type your full name, first and last.";return}
+  if(!$("#sOk").checked){$("#sMsg").textContent="Tick the box to agree to the statement.";return}
+  const h=await textHash(p);
+  $("#sdlg").close();
+  save(updateDoc(doc(db,"posts",sKey),{["r."+me]:{e:SIG_VER,name,unit,h,stmt:sigStatement(p,unit),at:serverTimestamp()}})).then(()=>toast("Signed. Thank you."));
+});
+async function exportSigs(key){
+  const p=posts[key];if(!p)return;
+  const cur=await textHash(p);
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const rows=responders(key).map(id=>[id,sigOf(p,id)]).filter(([,s])=>s)
+    .map(([id,s])=>[s.unit,s.name,nameOf(id),s.at?.toDate?s.at.toDate().toISOString():"",s.h===cur?"yes":"NO",s.h,s.stmt||""]);
+  rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0]),undefined,{numeric:true}));
+  const lines=[["Initiative",p.title],["Exported",new Date().toISOString()],["Current text fingerprint (SHA-256)",cur],["Units signed electronically",String(unitsOf(responders(key).filter(id=>sigOf(p,id))).size)],[],
+    ["Unit","Typed signature","Member name on Carlyle Connect","Signed at (UTC)","Signed the current text","Text fingerprint signed","Statement agreed to"],...rows];
+  const csv=lines.map(r=>r.map(q).join(",")).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));
+  a.download=(p.title.replace(/[^A-Za-z0-9 ._-]+/g,"").slice(0,60).trim()||"initiative")+" signatures.csv";
+  document.body.appendChild(a);a.click();a.remove();
+}

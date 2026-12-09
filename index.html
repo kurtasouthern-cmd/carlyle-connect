@@ -108,6 +108,8 @@ main{padding-block:8px 64px}
 .fld textarea{min-height:100px;resize:vertical}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 14px}
 .msg{margin-top:12px;font-weight:600;color:var(--coralink)}
+.sigbox{margin-top:12px;padding:14px;border-radius:10px;background:var(--soft);border:1.5px solid var(--line);font-size:15px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:15px}.chk input{width:20px;height:20px;margin-top:2px}
 .list{display:grid;gap:10px;margin-top:12px}
 .mem{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px}
 .mem .grow{flex:1 1 220px}
@@ -183,6 +185,16 @@ Need more information"></textarea></div>
   <p class="msg" id="fMsg"></p>
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Post to the board</button></div>
 </form></dialog>
+<dialog id="sdlg"><form class="dlg" id="sform">
+  <h2 style="font-size:26px">Sign electronically</h2>
+  <p class="note" id="sWhat"></p>
+  <div class="sigbox" id="sStmt"></div>
+  <div class="fld"><label for="sName">Type your full name</label><input id="sName" required maxlength="60" autocomplete="name"></div>
+  <label class="chk"><input type="checkbox" id="sOk"><span>I agree to the statement above. I can withdraw my signature until it is handed to the Board.</span></label>
+  <p class="note">Carlyle Connect saves your typed name, your unit, the time, and a fingerprint of the exact wording you signed.</p>
+  <p class="msg" id="sMsg"></p>
+  <div class="dfoot"><button type="button" class="btn" id="sCancel">Cancel</button><button class="btn pri">Sign</button></div>
+</form></dialog>
 <dialog id="tdlg"><form class="dlg" id="tform">
   <h2 id="tTitle" style="font-size:26px">Thank a neighbor</h2>
   <p class="note">Your note goes on the thank-you wall for the whole building to see.</p>
@@ -192,6 +204,6 @@ Need more information"></textarea></div>
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
 </form></dialog>
 
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
