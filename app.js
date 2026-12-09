@@ -14,7 +14,7 @@ const KINDS={
   lend:{label:"Available to borrow",tab:"share",ico:"🧰",resp:"I'd like to borrow",respd:"Asked to borrow",close:["Mark lent out","Lent out"]},
   idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
 };
-const TABS=[["home","Home"],["hoa","HOA"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"],["thanks","Thanks"]];
+const TABS=[["home","Home"],["hoa","HOA"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"]];
 const CATS=["Handyman","Plumber","Electrician","Cleaner","Pet care","Babysitter","Movers","Painter","Locksmith","Restaurant or shop","Other"];
 const GROUPS={"group:board":"the HOA board","group:staff":"our building staff","group:all":"all my neighbors"};
 const AVC=["#0f4c5c","#e8573a","#7a5af5","#1f8a70","#c9822b","#3d6fd6","#b8467a"];
@@ -110,8 +110,7 @@ function previewCards(){return `<h2 class="sec" style="text-align:center">What's
   ["🎉","Events & outings","Game nights and potlucks in the common room, plus walks, concerts and dinners out."],
   ["🤝","Help wanted","A ride to the airport, a dog sitter, a hand with a couch. Neighbors offer to help."],
   ["🧰","Free, sell & borrow","Give away or sell what you don't need, and lend the ladder you use twice a year."],
-  ["🔧","Recommendations","Handymen, plumbers and sitters that neighbors have actually used."],
-  ["💛","Thank-you wall","Thank the neighbors who helped you, where everyone can see it."]
+  ["🔧","Recommendations","Handymen, plumbers and sitters that neighbors have actually used."]
 ].map(([i,t,d])=>`<div class="card"><div class="date ico" aria-hidden="true">${i}</div><h3>${t}</h3><p class="meta" style="grid-column:2">${d}</p></div>`).join("")}</div>`}
 function hideChrome(){$("#nav").hidden=true;$("#newBtn").hidden=true;$("#thankBtn").hidden=true;$("#meLine").textContent="";$("#outBtn").hidden=!authUser}
 
@@ -143,7 +142,7 @@ function render(){
   const mine=members[me];
   if(!mine)return joinView(myReq||{});
   $("#meLine").textContent=`${mine.name} · Unit ${cleanUnit(mine.unit)}${isAdmin?" · Admin":""}`;
-  $("#nav").hidden=false;$("#newBtn").hidden=false;$("#thankBtn").hidden=false;
+  $("#nav").hidden=false;$("#newBtn").hidden=false;$("#thankBtn").hidden=true;
   boardView();
   document.querySelectorAll("[data-cin]").forEach(i=>{if(keep[i.dataset.cin])i.value=keep[i.dataset.cin]});
   if(focusId)document.querySelector(`[data-cin="${CSS.escape(focusId)}"]`)?.focus();
@@ -198,11 +197,11 @@ function boardView(){
   if(!TABS.some(([k])=>k===tab))tab="home";
   $("#tabs").innerHTML=TABS.map(([k,l])=>{let n="";if(k==="neighbors")n=isAdmin&&pending.length?`<span class="n">${pending.length} waiting</span>`:`<span class="n">${neighbors().length}</span>`;else if(k!=="home"&&k!=="thanks"){const c=cnt(k);n=c?`<span class="n">${c}</span>`:""}
     return `<button class="tab ${k==="neighbors"&&isAdmin&&pending.length?"adm":""}" role="tab" data-t="${k}" aria-selected="${tab===k}">${esc(l)}${n}</button>`}).join("");
-  $("#searchRow").hidden=tab==="home"||tab==="thanks";
+  if(tab==="thanks"||!TABS.some(([k])=>k===tab)){tab="home";history.replaceState(null,"","#home")}
+  $("#searchRow").hidden=tab==="home";
   $("#count").textContent="";
   if(tab==="home")return homeView(ps);
   if(tab==="neighbors")return peopleView(pending);
-  if(tab==="thanks")return thanksView();
   const qq=q.toLowerCase();
   let list=ps.filter(p=>KINDS[p.kind].tab===tab&&(!qq||[p.title,p.body,p.where,p.cat,p.contact,p.price,nameOf(p.author)].join(" ").toLowerCase().includes(qq)));
   if(tab==="ideas")list.sort((a,b)=>responders(b.key).length-responders(a.key).length||b.at-a.at);
@@ -261,7 +260,7 @@ function homeView(ps){
   $("#main").innerHTML=`<section class="hero"><div><h2>${greet}, ${esc(first(me))}.</h2><p>${line}</p>
      <div class="acts" style="margin-top:16px"><button class="btn pri" data-new="event">Plan a get-together</button><button class="btn" data-new="help">Ask for a hand</button></div></div>
     <div class="stats"><div class="stat"><b>${nb.length}</b><span>${nb.length===1?"neighbor":"neighbors"} on Carlyle Connect</span></div><div class="stat"><b>${ev.length}</b><span>${ev.length===1?"event or outing":"events and outings"} coming up</span></div>
-     <div class="stat"><b>${favors}</b><span>${favors===1?"favor or thank-you":"favors and thank-yous"} this month</span></div><div class="stat"><b>${share}</b><span>${share===1?"thing":"things"} to take, buy or borrow</span></div></div></section>
+     <div class="stat"><b>${recs.length}</b><span>${recs.length===1?"recommendation":"recommendations"} from neighbors</span></div><div class="stat"><b>${share}</b><span>${share===1?"thing":"things"} to take, buy or borrow</span></div></div></section>
    ${!me_.about&&!me_.interests?`<div class="nudge"><p><b>Help neighbors get to know you.</b> Add a line about yourself and a few interests, so people who share them can find you.</p><button class="btn pri" data-editme>Finish my profile</button></div>`:""}
    <div class="cols"><div>
     ${hoa.length?sec("From the HOA",hoa.length>2?'<button class="btn link" data-t="hoa">All HOA notices</button>':"",`<div class="feed">${hoa.slice(0,2).map(card).join("")}</div>`):""}
@@ -269,8 +268,7 @@ function homeView(ps){
     ${help.length?sec("Neighbors who could use a hand","",`<div class="feed">${help.slice(0,3).map(card).join("")}</div>`):""}
     ${sec("Ideas for the building",'<button class="btn link" data-new="idea">Suggest an idea</button>',ideas.length?`<div class="feed">${ideas.map(card).join("")}</div>`:`<p class="note" style="margin:0">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`)}
    </div><aside>
-    ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">A friendly hello goes a long way when you've just moved in.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
-    ${sec("Thank-you wall",ks.length?'<button class="btn link" data-t="thanks">See all</button>':"",ks.length?`<div class="wall" style="margin-top:0">${ks.slice(0,4).map(tyNote).join("")}</div>`:`<div class="empty">Has a neighbor helped you out? Be the first to say thanks where everyone can see it.<br><br><button class="btn pri" data-thank="">Say thanks</button></div>`)}
+    ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">Say hello when you see them around the building.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
     ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="rec">Recommend someone</button></div>`)}
    </aside></div>`;
 }
@@ -289,7 +287,7 @@ function personCard(id,welcomedAlready,admin){
    ${m.pets?`<div class="ppl"><b>Pets:</b> ${esc(m.pets)}</div>`:""}
    ${m.contact&&id!==me?`<div class="ppl"><b>Reach them:</b> ${esc(m.contact)}</div>`:""}
    ${admin==="p"&&req?`<div class="ppl"><b>Signed in as:</b> ${esc(req.email)}${req.note?`<br><b>Note to admin:</b> ${esc(req.note)}`:""}</div>`:""}
-   <div class="acts">${id===me?'<button class="btn sm" data-editme>Edit my profile</button>':isNew&&!welcomedAlready&&!admin?`<button class="btn sm pri" data-welcome="${esc(id)}">👋 Welcome ${esc(first(id))}</button>`:admin!=="p"?`<button class="btn sm" data-thank="${esc(id)}">Say thanks</button>`:""}
+   <div class="acts">${id===me?'<button class="btn sm" data-editme>Edit my profile</button>':""}
     ${admin==="p"?`<button class="btn sm pri" data-ok="${esc(id)}">Verify</button><button class="btn sm" data-no="${esc(id)}">Decline</button>`:""}
     ${admin==="v"&&id!==me?`<button class="btn sm" data-un="${esc(id)}">Remove access</button>`:""}</div></article>`;
 }
@@ -393,7 +391,7 @@ document.addEventListener("click",e=>{
   if(d.r){const on=!!posts[d.r]?.r?.[me];return save(updateDoc(doc(db,"posts",d.r),{["r."+me]:on?deleteField():true}))}
   if(d.edit){const p=allPosts().find(x=>x.key===d.edit);if(p)openComposer(p.kind,p);return}
   if(d.close){const p=posts[d.close];if(!p)return;save(updateDoc(doc(db,"posts",d.close),{closed:!p.closed}));
-    if(!p.closed&&p.kind==="help"){const rs=responders(d.close);if(rs.length)setTimeout(()=>openThanks(rs[0],`Thank you for helping with "${p.title}"!`),300)}return}
+    return}
   if(d.del||d.no||d.un||d.dc||d.dk){
     const k=d.del||d.no||d.un||d.dc||d.dk;if(!confirmed.has(k)){confirmed.add(k);b.textContent="Tap again to confirm";setTimeout(()=>confirmed.delete(k),4000);return}
     confirmed.delete(k);
