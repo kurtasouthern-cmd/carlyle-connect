@@ -5,7 +5,7 @@ import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=9";
 
 const KINDS={
   event:{label:"Common room event",tab:"events",ico:"🎉",dated:true,resp:"I'm going",respd:"Going"},
-  outing:{label:"Outing",tab:"outings",ico:"🚶",dated:true,resp:"Count me in",respd:"Joining"},
+  outing:{label:"Outing",tab:"events",ico:"🚶",dated:true,resp:"Count me in",respd:"Joining"},
   help:{label:"Help needed",tab:"help",ico:"🤝",dated:true,resp:"I can help",respd:"Offered to help",close:["Mark covered","Covered"]},
   maint:{label:"Maintenance pro",tab:"maint",ico:"🛠️",resp:"I've used them too",respd:"Also vouched for by"},
   rec:{label:"Recommendation",tab:"recs",ico:"🔧",resp:"I've used them too",respd:"Also vouched for by"},
@@ -15,7 +15,7 @@ const KINDS={
   q:{label:"Question, comment or concern",tab:"questions",ico:"❓",resp:"I'm wondering too",respd:"Also wondering",close:["Mark answered","Answered"]},
   idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
 };
-const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["maint","Maintenance"],["recs","Recommendations"],["share","Free, sell & borrow"],["questions","Questions"],["ideas","Ideas"],["neighbors","Neighbors"]];
+const TABS=[["home","Home"],["events","Events"],["help","Help"],["maint","Maintenance"],["recs","Recommendations"],["share","Marketplace"],["questions","Questions"],["ideas","Ideas"],["neighbors","Neighbors"]];
 const CATS=["Cleaner","Pet care","Babysitter","Movers","Restaurant or shop","Other"];
 const MCATS=["Handyman","Plumber","Electrician","Heating & cooling","Appliance repair","Windows & doors","Painter","Flooring","Locksmith","General contractor","Other repairs"];
 const digits=s=>String(s||"").replace(/\D/g,"");
@@ -237,7 +237,7 @@ function maintView(list){
         <div class="acts" style="margin-top:6px">${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}${mine||isAdmin?`<button class="btn sm" data-del="${esc(p.key)}">${mine?"Delete":"Remove"}</button>`:""}</div></div>`:""}
      </div>`}).join("")}</section>`).join("")}`;
 }
-const defKind=()=>({events:"event",outings:"outing",help:"help",maint:"maint",questions:"q",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
+const defKind=()=>({events:"event",help:"help",maint:"maint",questions:"q",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
 
 function card(p){
   const K=KINDS[p.kind],mine=p.author===me,rs=responders(p.key),iDid=rs.includes(me),th=threadOf(p.key),open=openThreads.has(p.key);
@@ -397,23 +397,6 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
   toast(msg);
 });
 
-/* ---------- thanks composer ---------- */
-function openThanks(to,text,type){
-  const nb=neighbors().filter(id=>id!==me).sort((a,b)=>members[a].name.localeCompare(members[b].name));
-  const grp=type==="welcome"?"":`<optgroup label="Groups">${Object.entries(GROUPS).map(([g,l])=>`<option value="${g}" ${g===to?"selected":""}>${l[0].toUpperCase()+l.slice(1)}</option>`).join("")}</optgroup>`;
-  $("#tTo").innerHTML=grp+(nb.length?`<optgroup label="Neighbors">${nb.map(id=>`<option value="${esc(id)}" ${id===to?"selected":""}>${esc(nameOf(id))}</option>`).join("")}</optgroup>`:"");
-  $("#tText").value=text||"";$("#tMsg").textContent="";$("#tform").dataset.type=type||"thanks";
-  $("#tTitle").textContent=type==="welcome"?"Welcome a new neighbor":"Thank a neighbor";
-  $("#tText").placeholder=type==="welcome"?"Welcome to the building! I'm in 5C if you need anything.":"Thank you for watering my plants while I was away!";
-  $("#tdlg").showModal();$("#tText").focus();
-}
-$("#tform").addEventListener("submit",e=>{e.preventDefault();
-  const k={author:me,to:$("#tTo").value,text:$("#tText").value.trim(),type:$("#tform").dataset.type,at:Date.now()};
-  if(!k.text){$("#tMsg").textContent="Write a short note first.";return}
-  {const w=flagged(k.text);if(w){$("#tMsg").textContent=modMsg(w);return}}
-  $("#tdlg").close();save(addDoc(collection(db,"kudos"),k));toast(k.type==="welcome"?"Welcome posted!":"Posted to the thank-you wall.");
-});
-
 $("#qform").addEventListener("submit",e=>{e.preventDefault();
   const text=$("#qText").value.trim();if(!text){$("#qMsg").textContent="Write your note first.";return}
   {const w=flagged(text);if(w){$("#qMsg").textContent=modMsg(w);return}}
@@ -433,14 +416,11 @@ document.addEventListener("click",e=>{
   if(b.hasAttribute("data-close-dlg"))return b.closest("dialog").close();
   if(b.id==="outBtn")return signOut(auth);
   if(b.id==="newBtn")return openComposer(defKind());
-  if(b.id==="thankBtn")return openThanks();
   if(b.id==="qLink"||b.hasAttribute("data-q")){$("#qText").value="";$("#qMsg").textContent="";$("#qdlg").showModal();return $("#qText").focus()}
   if(b.dataset.dq){save(deleteDoc(doc(db,"feedback",b.dataset.dq)));return toast("Marked done.")}
   if(b.hasAttribute("data-editme"))return joinView(members[me]);
   if(d.new)return openComposer(d.new);
   if(d.t){render.force=true;tab=d.t;q="";$("#q").value="";history.replaceState(null,"","#"+tab);render();return scrollTo({top:0})}
-  if(d.thank!==undefined)return openThanks(d.thank);
-  if(d.welcome)return openThanks(d.welcome,"","welcome");
   if(d.more){openBodies.has(d.more)?openBodies.delete(d.more):openBodies.add(d.more);render.force=true;return render()}
   if(d.th){openThreads.has(d.th)?openThreads.delete(d.th):openThreads.add(d.th);render();if(openThreads.has(d.th))document.querySelector(`[data-cin="${CSS.escape(d.th)}"]`)?.focus();return}
   if(d.r){const on=!!posts[d.r]?.r?.[me];return save(updateDoc(doc(db,"posts",d.r),{["r."+me]:on?deleteField():true}))}

@@ -39,7 +39,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .who{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .who .me{flex-basis:100%;text-align:right}
 @media(max-width:880px){.hd{grid-template-columns:auto minmax(0,1fr)}.who{grid-column:1/-1;justify-content:flex-start}.who .me{text-align:left}}
-@media(max-width:520px){.hd svg{width:44px;height:50px}.hd p{display:none}.who .btn{min-height:38px;padding:0 12px;font-size:14px}#thankBtn{display:none}}
+@media(max-width:520px){.hd svg{width:44px;height:50px}.hd p{display:block;font-size:12px;margin-top:2px}.hd p .tl{display:none}.who .btn{min-height:38px;padding:0 12px;font-size:14px}#thankBtn{display:none}}
 .who .me{font-size:14px;color:#cfe6eb}
 .awn .btn{border-color:transparent;color:var(--ink)}.awn .btn.pri{color:#fff}
 [hidden]{display:none!important}
@@ -47,7 +47,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <header class="awn">
   <div class="wrap hd">
     <svg width="64" height="72" viewBox="0 0 64 72" aria-hidden="true"><rect x="6" y="10" width="52" height="60" rx="3" fill="#f6c445"/><rect x="6" y="64" width="52" height="6" fill="#d9a92c"/><path d="M2 12 L32 2 L62 12Z" fill="#e8573a"/><g fill="#0f4c5c"><rect x="13" y="18" width="10" height="9" rx="1"/><rect x="27" y="18" width="10" height="9" rx="1"/><rect x="41" y="18" width="10" height="9" rx="1"/><rect x="13" y="33" width="10" height="9" rx="1"/><rect x="27" y="33" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="33" width="10" height="9" rx="1"/><rect x="13" y="48" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="48" width="10" height="9" rx="1"/><path d="M26 70 V53 a6 6 0 0 1 12 0 V70Z"/></g></svg>
-    <div><h1>Carlyle Connect</h1><p>Where Carlyle neighbors plan get-togethers, share what they have and lend a hand. Run by residents, not the HOA.</p></div>
+    <div><h1>Carlyle Connect</h1><p><span class="tl">Where Carlyle neighbors plan get-togethers, share what they have and lend a hand. </span><span class="indep">Run by residents, not the HOA.</span></p></div>
     <div class="who"><span class="me" id="meLine"></span><button class="btn" id="thankBtn" hidden>Say thanks</button><button class="btn pri" id="newBtn" hidden>+ New post</button><button class="btn" id="outBtn" hidden>Sign out</button></div>
   </div>
   <div class="stripes"></div>
@@ -56,7 +56,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <style>
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-block:16px 6px;scrollbar-width:thin}
 @media(min-width:700px){.tabs{flex-wrap:wrap;overflow:visible}}
-.tab{flex:none;min-height:42px;padding:0 13px;font-size:15px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;white-space:nowrap}
+.tab{flex:none;min-height:42px;padding:0 12px;font-size:14.5px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;white-space:nowrap}
 .tab[aria-selected=true]{background:var(--teal2);border-color:var(--teal2);color:var(--bg)}
 .tab .n{opacity:.7;font-weight:500;margin-left:4px}
 .tab.adm{border-color:var(--coral)}
@@ -185,15 +185,7 @@ dialog::backdrop{background:#0008}
   <p class="msg" id="qMsg"></p>
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Send to the admin</button></div>
 </form></dialog>
-<dialog id="tdlg"><form class="dlg" id="tform">
-  <h2 id="tTitle" style="font-size:26px">Thank a neighbor</h2>
-  <p class="note">Your note goes on the thank-you wall for the whole building to see.</p>
-  <div class="fld"><label for="tTo">Who are you thanking?</label><select id="tTo"></select></div>
-  <div class="fld"><label for="tText">Your note</label><textarea id="tText" maxlength="280" required placeholder="Thank you for watering my plants while I was away!"></textarea></div>
-  <p class="msg" id="tMsg"></p>
-  <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
-</form></dialog>
 
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>

@@ -37,6 +37,18 @@ service cloud.firestore {
         && getAfter(lastpostPath()).data.get(request.auth.uid, null) == request.time
         && (!(request.auth.uid in before) || before[request.auth.uid] < request.time - duration.value(24, 'h'));
     }
+    // Language filter, enforced here as well as in the page (the page also catches
+    // spellings like sh1t; this list is the plain-spelling core of the same list).
+    function clean(s) {
+      return !(s is string) || !s.lower().matches('(?s).*\\b(fuck\\w*|motherf\\w*|shit|shits|shitty|shithead\\w*|bullshit\\w*|bitch\\w*|cunts?|assholes?|dumbass\\w*|jackass\\w*|dickheads?|pricks?|pussy|pussies|bastards?|sluts?|whores?|twats?|wankers?|stfu|gtfo|idiots?|morons?|imbeciles?|retard\\w*|nigg\\w*|fag\\w*|kikes?|spics?|chinks?|gooks?|wetbacks?|tranny|trannies|kys|kill yourself|shut up|go to hell)\\b.*');
+    }
+    function cleanPost(d) { return clean(d.get('title', '')) && clean(d.get('body', '')) && clean(d.get('where', '')); }
+    // the newest comment a resident adds must be clean
+    function newCommentClean() {
+      let c = request.resource.data.c;
+      return !(request.auth.uid in c) || c[request.auth.uid].size() == 0
+        || clean(c[request.auth.uid][c[request.auth.uid].size() - 1].get('text', ''));
+    }
     // each resident keeps at most 30 comments on any one post
     function commentCapOk() {
       return !(request.auth.uid in request.resource.data.c) || request.resource.data.c[request.auth.uid].size() <= 30;
@@ -56,7 +68,9 @@ service cloud.firestore {
                 || (request.resource.data[request.auth.uid].name is string
                     && request.resource.data[request.auth.uid].name.size() <= 60
                     && request.resource.data[request.auth.uid].unit is string
-                    && request.resource.data[request.auth.uid].unit.size() <= 12)));
+                    && request.resource.data[request.auth.uid].unit.size() <= 12
+                    && clean(request.resource.data[request.auth.uid].name)
+                    && clean(request.resource.data[request.auth.uid].get('about', '')))));
       allow delete: if isAdmin();
     }
 
@@ -87,19 +101,22 @@ service cloud.firestore {
         && request.resource.data.r == {} && request.resource.data.c == {}
         && (request.resource.data.kind != 'hoa' || isAdmin())
         && request.resource.data.pending is bool
+        && cleanPost(request.resource.data)
         && (isAdmin() || request.resource.data.pending == true || freePostAllowed());
       allow update: if isAdmin()
         // the author edits their own post, but not other people's RSVPs or comments,
         // and can't approve it themselves
         || (isVerified() && resource.data.author == request.auth.uid
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['author', 'r', 'c', 'pending'])
+            && cleanPost(request.resource.data)
             && (request.resource.data.kind != 'hoa' || isAdmin()))
         // anyone verified adds or removes only their own RSVP and their own comments
         || (isVerified()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r', 'c'])
             && onlyMyKey(request.resource.data.r, resource.data.r)
             && onlyMyKey(request.resource.data.c, resource.data.c)
-            && commentCapOk());
+            && commentCapOk()
+            && newCommentClean());
       allow delete: if isAdmin() || (isVerified() && resource.data.author == request.auth.uid);
     }
 
@@ -109,7 +126,8 @@ service cloud.firestore {
       allow create: if isVerified() && request.resource.data.author == request.auth.uid
         && request.resource.data.keys().hasOnly(['author', 'text', 'at'])
         && request.resource.data.text is string && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 1000;
+        && request.resource.data.text.size() <= 1000
+        && clean(request.resource.data.text);
     }
 
     match /kudos/{id} {
