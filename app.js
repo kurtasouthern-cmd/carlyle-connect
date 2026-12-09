@@ -7,14 +7,17 @@ const KINDS={
   event:{label:"Common room event",tab:"events",ico:"🎉",dated:true,resp:"I'm going",respd:"Going"},
   outing:{label:"Outing",tab:"outings",ico:"🚶",dated:true,resp:"Count me in",respd:"Joining"},
   help:{label:"Help needed",tab:"help",ico:"🤝",dated:true,resp:"I can help",respd:"Offered to help",close:["Mark covered","Covered"]},
+  maint:{label:"Maintenance pro",tab:"maint",ico:"🛠️",resp:"I've used them too",respd:"Also vouched for by"},
   rec:{label:"Recommendation",tab:"recs",ico:"🔧",resp:"I've used them too",respd:"Also vouched for by"},
   free:{label:"Free to a good home",tab:"share",ico:"🎁",resp:"I'd like it",respd:"Interested",close:["Mark taken","Taken"]},
   sell:{label:"For sale",tab:"share",ico:"🏷️",resp:"I'm interested",respd:"Interested",close:["Mark sold","Sold"]},
   lend:{label:"Available to borrow",tab:"share",ico:"🧰",resp:"I'd like to borrow",respd:"Asked to borrow",close:["Mark lent out","Lent out"]},
   idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
 };
-const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"]];
-const CATS=["Handyman","Plumber","Electrician","Cleaner","Pet care","Babysitter","Movers","Painter","Locksmith","Restaurant or shop","Other"];
+const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["maint","Maintenance"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"]];
+const CATS=["Cleaner","Pet care","Babysitter","Movers","Restaurant or shop","Other"];
+const MCATS=["Handyman","Plumber","Electrician","Heating & cooling","Appliance repair","Windows & doors","Painter","Flooring","Locksmith","General contractor","Other repairs"];
+const digits=s=>String(s||"").replace(/\D/g,"");
 const GROUPS={"group:board":"the HOA board","group:staff":"our building staff","group:all":"all my neighbors"};
 const AVC=["#0f4c5c","#e8573a","#7a5af5","#1f8a70","#c9822b","#3d6fd6","#b8467a"];
 const $=s=>document.querySelector(s);
@@ -214,9 +217,26 @@ function boardView(){
   $("#count").textContent=list.length?`${list.length} post${list.length>1?"s":""}`:"";
   const blurbs={hoa:"No HOA notices right now. Board updates and reminders will show up here.",events:"No events on the calendar yet. A potluck, a game night or a holiday party in the common room is a great start.",outings:"No outings planned. Suggest a farmers market walk, a concert or a dinner out.",help:"Nobody needs a hand right now. Need a ride, a pet sitter or an extra pair of hands? Just ask.",recs:"No recommendations yet. Know a great handyman or dog walker? Share them.",share:"Nothing listed yet. Giving something away, selling furniture before a move, or have a ladder you could lend? List it here.",ideas:"No ideas yet. A lending library in the lobby? A rooftop movie night? Suggest it and let neighbors vote."};
   if(!list.length){$("#main").innerHTML=`<div class="empty"><h3 style="font-size:22px;color:var(--ink)">${q?"Nothing matches that search":"Nothing here yet"}</h3><p>${q?"Try another word.":blurbs[tab]}</p>${tab==="hoa"&&!isAdmin?"":`<button class="btn pri" data-new="${defKind()}">+ New post</button>`}</div>`;return}
+  if(tab==="maint")return maintView(list);
   $("#main").innerHTML=`<div class="feed">${list.map(card).join("")}</div>`;
 }
-const defKind=()=>({events:"event",outings:"outing",help:"help",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
+// Maintenance: a tidy directory, one line per pro, grouped by trade
+function maintView(list){
+  const groups=[...MCATS,...new Set(list.map(p=>p.cat).filter(c=>!MCATS.includes(c)))].map(c=>[c,list.filter(p=>(p.cat||"Other repairs")===c).sort((a,b)=>responders(b.key).length-responders(a.key).length||a.title.localeCompare(b.title))]).filter(([,l])=>l.length);
+  const tel=c=>{const d=digits(c);return d.length>=10?`<a href="tel:${d}">${esc(c)}</a>`:esc(c)};
+  $("#count").textContent=`${list.length} ${list.length===1?"pro":"pros"}`;
+  $("#main").innerHTML=`<p class="note" style="margin:4px 0 14px">Contractors neighbors have actually used. Click a name for details. If someone's already listed, vouch for them instead of adding them again.</p>
+   ${groups.map(([c,l])=>`<section class="mgroup"><h3>${esc(c)}</h3>${l.map(p=>{const rs=responders(p.key),n=rs.length+1,mine=p.author===me,iDid=rs.includes(me),open=openBodies.has(p.key);
+     return `<div class="mrow ${p.pending?"pend":""}">
+      <button class="mname" data-more="${esc(p.key)}" aria-expanded="${open}">${esc(p.title)}${p.pending?' <span class="tag wait">Waiting for approval</span>':""}</button>
+      <span class="mphone">${tel(p.contact)}</span>
+      <span class="mvouch">${n} ${n===1?"neighbor":"neighbors"}</span>
+      <span class="macts">${!mine?`<button class="btn sm ${iDid?"on":""}" data-r="${esc(p.key)}">${iDid?"✓ Used them":"I've used them too"}</button>`:""}${p.pending&&isAdmin?`<button class="btn sm pri" data-approve="${esc(p.key)}">Approve</button>`:""}</span>
+      ${open?`<div class="mmore">${p.body?`<p>${esc(p.body)}</p>`:""}<p class="note">Added by ${esc(nameOf(p.author))} · ${ago(p.at)}${rs.length?` · Also used by ${rs.map(id=>esc(first(id))).join(", ")}`:""}</p>
+        <div class="acts" style="margin-top:6px">${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}${mine||isAdmin?`<button class="btn sm" data-del="${esc(p.key)}">${mine?"Delete":"Remove"}</button>`:""}</div></div>`:""}
+     </div>`}).join("")}</section>`).join("")}`;
+}
+const defKind=()=>({events:"event",outings:"outing",help:"help",maint:"maint",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
 
 function card(p){
   const K=KINDS[p.kind],mine=p.author===me,rs=responders(p.key),iDid=rs.includes(me),th=threadOf(p.key),open=openThreads.has(p.key);
@@ -262,8 +282,8 @@ function homeView(ps){
   const share=ps.filter(p=>KINDS[p.kind].tab==="share"&&!p.closed).length;
   const fb=Object.entries(feedback).filter(([,m])=>isVer(m.author)).map(([id,m])=>({...m,id})).sort((x,y)=>y.at-x.at);
   const waiting=allPosts().filter(p=>p.pending).sort((a,b)=>a.at-b.at);
-  const recs=ps.filter(p=>p.kind==="rec"&&!p.pending).sort((a,b)=>b.at-a.at);
-  const recItem=p=>`<button class="recMini" data-t="recs"><b>${esc(p.title)}</b>${p.cat?`<span>${esc(p.cat)}</span>`:""}${p.contact?`<span class="rc">${esc(p.contact)}</span>`:""}</button>`;
+  const recs=ps.filter(p=>(p.kind==="rec"||p.kind==="maint")&&!p.pending).sort((a,b)=>b.at-a.at);
+  const recItem=p=>`<button class="recMini" data-t="${p.kind==="maint"?"maint":"recs"}"><b>${esc(p.title)}</b>${p.cat?`<span>${esc(p.cat)}</span>`:""}${p.contact?`<span class="rc">${esc(p.contact)}</span>`:""}</button>`;
   const sec=(title,link,body)=>`<div class="secHd"><h2 class="sec">${title}</h2>${link||""}</div><div style="margin-top:12px">${body}</div>`;
   $("#main").innerHTML=`<section class="hero"><div><h2>${greet}, ${esc(first(me))}.</h2><p>${line}</p>
      <div class="acts" style="margin-top:16px"><button class="btn pri" data-new="event">Plan a get-together</button><button class="btn" data-new="help">Ask for a hand</button></div></div>
@@ -279,7 +299,7 @@ function homeView(ps){
     ${isAdmin?sec("Questions, comments & concerns","",fb.length?`<div class="feed">${fb.map(m=>`<div class="qmsg"><p>${esc(m.text)}</p><div class="note">${esc(nameOf(m.author))} · ${ago(m.at)} <button class="btn link sm" data-dq="${esc(m.id)}">Done</button></div></div>`).join("")}</div>`:`<p class="note" style="margin:0">No messages. Questions, comments and concerns that neighbors send you will show up here.</p>`)
       :`<div class="qbox"><h3>Questions, comments or concerns?</h3><p class="note">Send a private note to the site admin. Only the admin sees it.</p><button class="btn pri" data-q>Send a note</button></div>`}
     ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">Say hello when you see them around the building.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
-    ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="rec">Recommend someone</button></div>`)}
+    ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="maint">Recommend someone</button></div>`)}
    </aside></div>`;
 }
 
@@ -326,26 +346,30 @@ function openComposer(k,p){
   $("#dlgTitle").textContent=p?"Edit post":"New post";
   $("#fTitle").value=p?.title||"";$("#fDate").value=p?.date||"";$("#fTime").value=p?.time||"";
   $("#fWhere").value=p?.where??"";$("#fPrice").value=p?.price||"";$("#fBody").value=p?.body||"";$("#fContact").value=p?.contact||"";
-  $("#fCat").innerHTML=CATS.map(c=>`<option ${p?.cat===c?"selected":""}>${c}</option>`).join("");
+  $("#fCat").innerHTML="";
   $("#fMsg").textContent=!p&&!canPostNow()?`You've already posted in the last 24 hours, so this one will go to the admin for approval. (You can post freely again ${nextFreeAt()}.)`:"";setKind(kind,!p);$("#dlg").showModal();$("#fTitle").focus();
 }
 function setKind(k,fresh){
   kind=k;const K=KINDS[k];
   $("#kinds").innerHTML=Object.entries(KINDS).filter(([kk,v])=>!v.adminOnly||isAdmin).map(([kk,v])=>`<button type="button" class="btn sm ${kk===k?"on":""}" data-k="${kk}">${v.ico} ${esc(v.label)}</button>`).join("");
   $("#whenRow").hidden=!K.dated;$("#whereRow").hidden=!(k==="event"||k==="outing"||k==="help");
-  $("#catRow").hidden=k!=="rec";$("#priceRow").hidden=k!=="sell";$("#contactRow").hidden=k!=="rec";
+  $("#catRow").hidden=k!=="rec"&&k!=="maint";$("#priceRow").hidden=k!=="sell";$("#contactRow").hidden=k!=="rec"&&k!=="maint";
+  if(k==="rec"||k==="maint"){const cs=k==="maint"?MCATS:CATS,cur=editing?.cat||$("#fCat").value;$("#fCat").innerHTML=cs.map(c=>`<option ${cur===c?"selected":""}>${c}</option>`).join("")}
   $("#lDate").textContent=k==="help"?"When do you need help?":"Date";
   if(fresh&&k==="event"&&!$("#fWhere").value)$("#fWhere").value="Common room";
   if(fresh&&k!=="event"&&$("#fWhere").value==="Common room")$("#fWhere").value="";
-  $("#fTitle").placeholder={hoa:"Electronic consent forms",event:"Game night & potluck",outing:"Saturday farmers market walk",rec:"Mike's Handyman Service",free:"Bookshelf, good condition",sell:"Patio set, table and 4 chairs",lend:"Extension ladder, 8 ft",help:"Ride to the airport Friday morning",idea:"Lending library shelf in the lobby"}[k];
-  $("#fBody").placeholder={hoa:"What owners need to know or do, and by when.",event:"What to bring, who it's for, kids and pets welcome?",outing:"Meeting spot, cost, how we'll get there…",rec:"What they did for you, price, would you hire again?",free:"Size, condition, when it can be picked up…",sell:"Size, condition, why you're selling, when it can be picked up…",lend:"How long people can keep it, how to pick it up…",help:"Flight time, pet's routine, how long, what you can offer in return…",idea:"What it is and why it would make the building better."}[k];
+  $("#fTitle").placeholder={hoa:"Electronic consent forms",event:"Game night & potluck",outing:"Saturday farmers market walk",rec:"Rosa's dog walking",maint:"Mike Lee, Lee Plumbing",free:"Bookshelf, good condition",sell:"Patio set, table and 4 chairs",lend:"Extension ladder, 8 ft",help:"Ride to the airport Friday morning",idea:"Lending library shelf in the lobby"}[k];
+  $("#fBody").placeholder={hoa:"What owners need to know or do, and by when.",event:"What to bring, who it's for, kids and pets welcome?",outing:"Meeting spot, cost, how we'll get there…",maint:"What they fixed for you, roughly what it cost, would you hire them again?",rec:"What they did for you, price, would you hire again?",free:"Size, condition, when it can be picked up…",sell:"Size, condition, why you're selling, when it can be picked up…",lend:"How long people can keep it, how to pick it up…",help:"Flight time, pet's routine, how long, what you can offer in return…",idea:"What it is and why it would make the building better."}[k];
 }
 $("#kinds").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(b)setKind(b.dataset.k,true)});
 $("#form").addEventListener("submit",e=>{e.preventDefault();
   const K=KINDS[kind];const p={kind,title:$("#fTitle").value.trim(),body:$("#fBody").value.trim(),at:editing?.at||Date.now(),closed:editing?.closed||false,date:"",time:"",where:"",cat:"",contact:""};
   if(K.dated){p.date=$("#fDate").value;p.time=$("#fTime").value}
   if(!$("#whereRow").hidden)p.where=$("#fWhere").value.trim();
-  if(kind==="rec"){p.cat=$("#fCat").value;p.contact=$("#fContact").value.trim()}
+  if(kind==="rec"||kind==="maint"){p.cat=$("#fCat").value;p.contact=$("#fContact").value.trim()}
+  if(kind==="maint"&&!p.contact){$("#fMsg").textContent="Please add their phone number or website.";return}
+  if(kind==="maint"){const dup=allPosts().find(x=>x.kind==="maint"&&x.key!==editing?.key&&((digits(p.contact).length>=7&&digits(x.contact).includes(digits(p.contact).slice(-7)))||x.title.trim().toLowerCase()===p.title.trim().toLowerCase()));
+    if(dup){$("#fMsg").textContent=`${dup.title} is already listed under Maintenance. Open the Maintenance tab and click "I've used them too" to vouch for them instead.`;return}}
   p.price=kind==="sell"?$("#fPrice").value.trim():"";
   if(kind==="sell"&&!p.price){$("#fMsg").textContent="Please add a price (or \"best offer\").";return}
   if(!p.title){$("#fMsg").textContent="Please add a title.";return}
@@ -354,7 +378,7 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
   if(p.date&&p.date<today()){$("#fMsg").textContent="That date has already passed.";return}
   $("#dlg").close();
   // when a post drops off the board: events after their date, recommendations never, everything else after 60 days
-  p.exp=kind==="rec"?"9999-12-31":(K.dated&&p.date)?p.date:(editing?.exp&&editing.exp>=today()?editing.exp:plusDays(60));
+  p.exp=kind==="rec"||kind==="maint"?"9999-12-31":(K.dated&&p.date)?p.date:(editing?.exp&&editing.exp>=today()?editing.exp:plusDays(60));
   let msg="Post updated.";
   if(editing)save(updateDoc(doc(db,"posts",editing.key),p));
   else if(isAdmin){save(addDoc(collection(db,"posts"),{...p,author:me,r:{},c:{},pending:false}));msg="Posted to the board."}
