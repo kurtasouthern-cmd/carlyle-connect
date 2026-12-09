@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=7";
+import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=8";
 
 const KINDS={
   hoa:{label:"HOA notice",tab:"hoa",ico:"📋",resp:"👍 Got it",respd:"Read by",adminOnly:true},
@@ -15,6 +15,7 @@ const KINDS={
 };
 const TABS=[["home","Home"],["hoa","HOA"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free & borrow"],["ideas","Ideas"],["neighbors","Neighbors"],["thanks","Thanks"]];
 const CATS=["Handyman","Plumber","Electrician","Cleaner","Pet care","Babysitter","Movers","Painter","Locksmith","Restaurant or shop","Other"];
+const GROUPS={"group:board":"the HOA board","group:staff":"our building staff","group:all":"all my neighbors"};
 const AVC=["#0f4c5c","#e8573a","#7a5af5","#1f8a70","#c9822b","#3d6fd6","#b8467a"];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -280,7 +281,7 @@ function peopleView(pending){
    <div class="board" style="margin-top:12px">${ver.map(id=>personCard(id,welcomed.has(id),isAdmin?"v":"")).join("")}</div>`;
 }
 function tyNote(k){
-  return `<div class="ty ${k.type==="welcome"?"wel":""}"><b>${k.type==="welcome"?"👋 Welcome":"💛 Thank you"}, ${esc(members[k.to]?first(k.to)+" ("+cleanUnit(members[k.to].unit)+")":"neighbor")}!</b><p>${esc(k.text)}</p>
+  return `<div class="ty ${k.type==="welcome"?"wel":""}"><b>${k.type==="welcome"?"👋 Welcome":"💛 Thank you"}, ${esc(GROUPS[k.to]?GROUPS[k.to].replace(/^the /,"").replace(/^./,c=>c.toUpperCase()):members[k.to]?first(k.to)+" ("+cleanUnit(members[k.to].unit)+")":"neighbor")}!</b><p>${esc(k.text)}</p>
     <div class="note">From ${esc(nameOf(k.author))} · ${ago(k.at)}${k.author===me||isAdmin?` <button class="btn link sm" data-dk="${esc(k.id)}">remove</button>`:""}</div></div>`;
 }
 function thanksView(){
@@ -329,8 +330,8 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
 /* ---------- thanks composer ---------- */
 function openThanks(to,text,type){
   const nb=neighbors().filter(id=>id!==me).sort((a,b)=>members[a].name.localeCompare(members[b].name));
-  if(!nb.length){toast("Once neighbors join, you can thank them here.");return}
-  $("#tTo").innerHTML=nb.map(id=>`<option value="${esc(id)}" ${id===to?"selected":""}>${esc(nameOf(id))}</option>`).join("");
+  const grp=type==="welcome"?"":`<optgroup label="Groups">${Object.entries(GROUPS).map(([g,l])=>`<option value="${g}" ${g===to?"selected":""}>${l[0].toUpperCase()+l.slice(1)}</option>`).join("")}</optgroup>`;
+  $("#tTo").innerHTML=grp+(nb.length?`<optgroup label="Neighbors">${nb.map(id=>`<option value="${esc(id)}" ${id===to?"selected":""}>${esc(nameOf(id))}</option>`).join("")}</optgroup>`:"");
   $("#tText").value=text||"";$("#tMsg").textContent="";$("#tform").dataset.type=type||"thanks";
   $("#tTitle").textContent=type==="welcome"?"Welcome a new neighbor":"Thank a neighbor";
   $("#tText").placeholder=type==="welcome"?"Welcome to the building! I'm in 5C if you need anything.":"Thank you for watering my plants while I was away!";
