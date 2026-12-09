@@ -32,6 +32,23 @@ let unsubs=[];
 
 function fail(t){$("#main").innerHTML=`<div class="panel"><h2>Can't open the board</h2><p>${esc(t)}</p></div>`}
 function toast(t){const m=$("#toast")||Object.assign(document.body.appendChild(document.createElement("div")),{id:"toast"});m.style.cssText="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;max-width:90vw;z-index:9";m.textContent=t;clearTimeout(m._t);m._t=setTimeout(()=>m.remove(),4500)}
+
+/* ---------- auto-moderation: block swearing, slurs and insults before anything is saved ---------- */
+const BAD=[
+  "f+u+c+k\\w*","f+u+k+\\w*","fck\\w*","motherf\\w*","sh+i+t+(s|ty|ter|head|heads|show|ting|ted|bag|bags)?","bullsh\\w*","bitch\\w*","cunts?","assholes?","arseholes?","dumbass\\w*","jackass\\w*","smartass\\w*",
+  "dickheads?","pricks?","puss(y|ies)","bastards?","sluts?","slutty","whores?","twats?","wankers?","piss\\s*off","pissed\\s*off","goddamn\\w*","stfu","gtfo",
+  "idiots?","idiotic","morons?","moronic","imbeciles?","losers?","scumbags?","shut\\s+up","kill\\s+yourself","kys","go\\s+to\\s+hell","drop\\s+dead",
+  "retard\\w*","nigg\\w*","niggas?","fag\\w*","kikes?","spics?","chinks?","gooks?","wetbacks?","coons?","trann(y|ies)","dykes?","homos?","beaners?","towelheads?","ragheads?"
+];
+const BAD_RE=new RegExp("\\b("+BAD.join("|")+")\\b","i");
+const LEET={"0":"o","1":"i","!":"i","3":"e","4":"a","@":"a","5":"s","$":"s","7":"t","*":"u"};
+function flagged(...texts){
+  for(const t of texts){if(!t)continue;
+    const s=String(t).toLowerCase().replace(/[0-9!@$*]/g,c=>LEET[c]||c);
+    const joined=s.replace(/\b(\w)[\s._-]+(?=\w\b)/g,"$1");   // f.u.c.k or f u c k
+    const m=s.match(BAD_RE)||joined.match(BAD_RE);if(m)return m[0]}
+  return null}
+const modMsg=w=>`Let's keep Carlyle Connect friendly. Please reword “${w}” and try again.`;
 const save=p=>p.catch(e=>{console.error(e);toast(e.code==="permission-denied"?"You don't have permission to do that yet.":"That didn't save. Check your connection and try again.")});
 
 if(firebaseConfig.apiKey.startsWith("PASTE")){fail("Setup isn't finished: the Firebase settings in config.js still need to be filled in.")}
@@ -155,6 +172,7 @@ function joinView(m={},note=""){
   $("#join").onsubmit=async e=>{e.preventDefault();
     const d={name:$("#jName").value.trim(),unit:cleanUnit($("#jUnit").value),about:$("#jAbout").value.trim(),interests:$("#jInt").value.trim(),skills:$("#jSkills").value.trim(),pets:$("#jPets").value.trim(),contact:$("#jContact").value.trim(),at:members[me]?.at||Date.now()};
     if(!d.name||!d.unit){$("#jMsg").textContent="Please add your name and unit.";return}
+    {const w=flagged(...Object.values(d));if(w){$("#jMsg").textContent=modMsg(w);return}}
     $("#jMsg").textContent="Saving…";
     try{
       if(amVerified())await setDoc(doc(db,"meta","directory"),{[me]:d},{merge:true});
@@ -323,6 +341,7 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
   p.price=kind==="sell"?$("#fPrice").value.trim():"";
   if(kind==="sell"&&!p.price){$("#fMsg").textContent="Please add a price (or \"best offer\").";return}
   if(!p.title){$("#fMsg").textContent="Please add a title.";return}
+  {const w=flagged(p.title,p.body,p.where,p.contact,p.price);if(w){$("#fMsg").textContent=modMsg(w);return}}
   if((kind==="event"||kind==="outing")&&!p.date){$("#fMsg").textContent="Please pick a date.";return}
   if(p.date&&p.date<today()){$("#fMsg").textContent="That date has already passed.";return}
   $("#dlg").close();
@@ -346,13 +365,16 @@ function openThanks(to,text,type){
 $("#tform").addEventListener("submit",e=>{e.preventDefault();
   const k={author:me,to:$("#tTo").value,text:$("#tText").value.trim(),type:$("#tform").dataset.type,at:Date.now()};
   if(!k.text){$("#tMsg").textContent="Write a short note first.";return}
+  {const w=flagged(k.text);if(w){$("#tMsg").textContent=modMsg(w);return}}
   $("#tdlg").close();save(addDoc(collection(db,"kudos"),k));toast(k.type==="welcome"?"Welcome posted!":"Posted to the thank-you wall.");
 });
 
 /* ---------- events ---------- */
 const confirmed=new Set();
 document.addEventListener("submit",e=>{const f=e.target.closest("[data-cf]");if(!f)return;e.preventDefault();
-  const inp=f.querySelector("input"),text=inp.value.trim();if(!text)return;inp.value="";
+  const inp=f.querySelector("input"),text=inp.value.trim();if(!text)return;
+  {const w=flagged(text);if(w){toast(modMsg(w));inp.focus();return}}
+  inp.value="";
   save(updateDoc(doc(db,"posts",f.dataset.cf),{["c."+me]:arrayUnion({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),text,at:Date.now()})}));
 });
 document.addEventListener("click",e=>{
