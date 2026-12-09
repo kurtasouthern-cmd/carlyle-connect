@@ -237,6 +237,8 @@ function homeView(ps){
   const next=ev[0];
   const line=next?`Next up: <b>${esc(next.title)}</b> on ${new Date(next.date+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}.`:"Nothing's on the calendar yet. Why not plan the first get-together?";
   const share=ps.filter(p=>KINDS[p.kind].tab==="share"&&!p.closed).length;
+  const recs=ps.filter(p=>p.kind==="rec").sort((a,b)=>b.at-a.at);
+  const recItem=p=>`<button class="recMini" data-t="recs"><b>${esc(p.title)}</b>${p.cat?`<span>${esc(p.cat)}</span>`:""}${p.contact?`<span class="rc">${esc(p.contact)}</span>`:""}</button>`;
   const sec=(title,link,body)=>`<div class="secHd"><h2 class="sec">${title}</h2>${link||""}</div><div style="margin-top:12px">${body}</div>`;
   $("#main").innerHTML=`<section class="hero"><div><h2>${greet}, ${esc(first(me))}.</h2><p>${line}</p>
      <div class="acts" style="margin-top:16px"><button class="btn pri" data-new="event">Plan a get-together</button><button class="btn" data-new="help">Ask for a hand</button></div></div>
@@ -251,6 +253,7 @@ function homeView(ps){
    </div><aside>
     ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">A friendly hello goes a long way when you've just moved in.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
     ${sec("Thank-you wall",ks.length?'<button class="btn link" data-t="thanks">See all</button>':"",ks.length?`<div class="wall" style="margin-top:0">${ks.slice(0,4).map(tyNote).join("")}</div>`:`<div class="empty">Has a neighbor helped you out? Be the first to say thanks where everyone can see it.<br><br><button class="btn pri" data-thank="">Say thanks</button></div>`)}
+    ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="rec">Recommend someone</button></div>`)}
    </aside></div>`;
 }
 
