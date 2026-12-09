@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=6";
+import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=7";
 
 const KINDS={
   hoa:{label:"HOA notice",tab:"hoa",ico:"📋",resp:"👍 Got it",respd:"Read by",adminOnly:true},
@@ -249,8 +249,6 @@ function homeView(ps){
    </div><aside>
     ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">A friendly hello goes a long way when you've just moved in.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
     ${sec("Thank-you wall",ks.length?'<button class="btn link" data-t="thanks">See all</button>':"",ks.length?`<div class="wall" style="margin-top:0">${ks.slice(0,4).map(tyNote).join("")}</div>`:`<div class="empty">Has a neighbor helped you out? Be the first to say thanks where everyone can see it.<br><br><button class="btn pri" data-thank="">Say thanks</button></div>`)}
-    <h2 class="sec">How we look out for each other</h2>
-    <ul class="rules" style="columns:1"><li><b>Be kind and assume the best.</b> We share walls, elevators and a common room.</li><li><b>Say thanks.</b> A note on the wall makes helping feel worth it.</li><li><b>Keep the common room as you found it.</b> Hosts tidy up after their events.</li><li><b>Close the loop.</b> Mark things taken or covered so nobody knocks on your door for nothing.</li><li><b>Recommend people you've actually used.</b> Your neighbors are trusting you.</li><li><b>Keep it in the building.</b> Don't share neighbors' details outside Carlyle Connect.</li></ul>
    </aside></div>`;
 }
 
