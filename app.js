@@ -53,6 +53,12 @@ function flagged(...texts){
   return null}
 const modMsg=w=>`Let's keep Carlyle Connect friendly. Please reword “${w}” and try again.`;
 // one post per 24 hours; anything more waits for the admin's approval (enforced in firestore.rules too)
+const RULES=[
+  ["Be a good neighbor.","Disagree about ideas, not people. No insults, harassment or name-calling, and no posts aimed at a specific unit or resident."],
+  ["Keep it about the Carlyle, and keep it private.","Post things that matter to the building and the people in it. Don't share screenshots, neighbors' personal details or anything from the site outside it without permission."],
+  ["This isn't the HOA.","Carlyle Connect is run by residents, for renters and owners alike. For official business like dues, repairs to common areas or rule violations, contact the board or management directly. Don't post complaints about specific neighbors here."]
+];
+const rulesList=()=>`<ol class="rules">${RULES.map(([t,d])=>`<li><b>${t}</b> ${d}</li>`).join("")}</ol>`;
 const DAY_MS=864e5;
 const canPostNow=()=>isAdmin||!lastpost[me]||Date.now()-lastpost[me]>=DAY_MS;
 const nextFreeAt=()=>new Date((lastpost[me]||0)+DAY_MS).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
@@ -173,6 +179,7 @@ function joinView(m={},note=""){
   ${editingMe?"<p>Neighbors see this on the Neighbors page. Shared interests light up yellow.</p>":amVerified()?`<p>You're verified${isAdmin?" as the admin":""}. Introduce yourself so neighbors know who you are. Only name and unit are required.</p>`:`<p>Signed in as ${esc(authUser.email)}. Tell neighbors who you are and the building admin will verify that you live here. Only name and unit are required.</p>`}
   ${adminUnverified?`<p class="msg">You're the admin, but your email isn't confirmed yet. Click the link Firebase emailed you, then <button type="button" class="btn sm" id="reV">I've confirmed it</button></p>`:""}
   ${profileFields(m)}
+  ${editingMe?"":`<div class="fld"><p style="margin:0 0 6px;font-weight:700">House rules</p>${rulesList()}<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer;margin-top:8px"><input type="checkbox" id="jRules" style="width:20px;height:20px;margin-top:2px;flex:none"> <span>I agree to the house rules.</span></label></div>`}
   ${amVerified()?"":`<div class="fld"><label for="jNote">Anything that helps the admin verify you (only the admin sees this)</label><input id="jNote" maxlength="140" placeholder="Owner or renter, move-in month, last name on the mailbox" value="${esc(note)}"></div>`}
   <p class="msg" id="jMsg"></p><div class="dfoot"><button type="button" class="btn" id="jBack">${editingMe?"Cancel":"Sign out"}</button><button class="btn pri">${editingMe?"Save profile":amVerified()?"Save and open the board":"Request to join"}</button></div></form>`;
   $("#reV")?.addEventListener("click",async()=>{await authUser.reload();await authUser.getIdToken(true);location.reload()});
@@ -180,6 +187,7 @@ function joinView(m={},note=""){
   $("#join").onsubmit=async e=>{e.preventDefault();
     const d={name:$("#jName").value.trim(),unit:cleanUnit($("#jUnit").value),about:$("#jAbout").value.trim(),interests:$("#jInt").value.trim(),skills:$("#jSkills").value.trim(),pets:$("#jPets").value.trim(),contact:$("#jContact").value.trim(),at:members[me]?.at||Date.now()};
     if(!d.name||!d.unit){$("#jMsg").textContent="Please add your name and unit.";return}
+    if($("#jRules")&&!$("#jRules").checked){$("#jMsg").textContent="Please agree to the house rules to join.";return}
     {const w=flagged(...Object.values(d));if(w){$("#jMsg").textContent=modMsg(w);return}}
     $("#jMsg").textContent="Saving…";
     try{
@@ -302,6 +310,7 @@ function homeView(ps){
       <div class="acts" style="margin-top:10px"><button class="btn pri sm" data-new="q">Ask a question</button><button class="btn link sm" data-q>Or send a private note to the admin</button></div>`)}
     ${isAdmin?sec("Private notes to you","",fb.length?`<div class="feed">${fb.map(m=>`<div class="qmsg"><p>${esc(m.text)}</p><div class="note">${esc(nameOf(m.author))} · ${ago(m.at)} <button class="btn link sm" data-dq="${esc(m.id)}">Done</button></div></div>`).join("")}</div>`:`<p class="note" style="margin:0">No private notes. Anything a neighbor sends you privately shows up here.</p>`):""}
     ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">Say hello when you see them around the building.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
+    ${sec("House rules","",rulesList())}
     ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="maint">Recommend someone</button></div>`)}
    </aside></div>`;
 }
