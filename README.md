@@ -1,6 +1,6 @@
 # Carlyle Connect
 
-The private neighbor board for Carlyle residents: common room events, outings, recommendations, free stuff and lending, help requests, ideas, neighbor profiles and a thank-you wall.
+The private neighbor board for Carlyle residents: common room events, outings, recommendations, free stuff and lending, help requests, ideas and neighbor profiles. It is run by residents and is not affiliated with the Carlyle HOA.
 
 Live at https://carlyle-connect.web.app (Firebase Hosting, published automatically from this repo on every push to main). It's also served from GitHub Pages. Sign-in and data are handled by Firebase (free Spark plan).
 

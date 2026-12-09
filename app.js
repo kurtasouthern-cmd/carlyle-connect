@@ -4,7 +4,6 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=9";
 
 const KINDS={
-  hoa:{label:"HOA notice",tab:"hoa",ico:"📋",resp:"👍 Got it",respd:"Read by",adminOnly:true},
   event:{label:"Common room event",tab:"events",ico:"🎉",dated:true,resp:"I'm going",respd:"Going"},
   outing:{label:"Outing",tab:"outings",ico:"🚶",dated:true,resp:"Count me in",respd:"Joining"},
   help:{label:"Help needed",tab:"help",ico:"🤝",dated:true,resp:"I can help",respd:"Offered to help",close:["Mark covered","Covered"]},
@@ -14,7 +13,7 @@ const KINDS={
   lend:{label:"Available to borrow",tab:"share",ico:"🧰",resp:"I'd like to borrow",respd:"Asked to borrow",close:["Mark lent out","Lent out"]},
   idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
 };
-const TABS=[["home","Home"],["hoa","HOA"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"]];
+const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"]];
 const CATS=["Handyman","Plumber","Electrician","Cleaner","Pet care","Babysitter","Movers","Painter","Locksmith","Restaurant or shop","Other"];
 const GROUPS={"group:board":"the HOA board","group:staff":"our building staff","group:all":"all my neighbors"};
 const AVC=["#0f4c5c","#e8573a","#7a5af5","#1f8a70","#c9822b","#3d6fd6","#b8467a"];
@@ -90,7 +89,8 @@ const AERR={"auth/invalid-credential":"That email and password don't match. Try 
 function authView(){
   hideChrome();
   $("#main").innerHTML=`<form class="panel" id="signin"><h2>Welcome to Carlyle Connect</h2>
-   <p>The private neighbor board for Carlyle residents. Sign in or create an account, then the building admin will verify that you live here.</p>
+   <p>The private neighbor board for Carlyle residents. Sign in or create an account, then the site admin (a resident volunteer) will verify that you live here.</p>
+   <p class="note" style="margin-top:0">Carlyle Connect is run by residents. It is not run by, affiliated with or endorsed by the Carlyle HOA or its board.</p>
    <button type="button" class="btn" id="gBtn" style="width:100%;margin-top:8px">Continue with Google</button>
    <p class="note" style="text-align:center;margin:16px 0 0">or use your email</p>
    <div class="fld"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required></div>
@@ -183,7 +183,7 @@ function joinView(m={},note=""){
 function pendingView(m){
   hideChrome();
   $("#main").innerHTML=`<div class="panel"><h2>Thanks, ${esc(m.name)}! You're on the list.</h2>
-  <p>The building admin will confirm that you live in unit ${esc(m.unit)}. Once you're verified, this page opens up the board automatically, and neighbors will see you in the "New neighbors" corner so they can say hello.</p>
+  <p>The site admin will confirm that you live in unit ${esc(m.unit)}. Once you're verified, this page opens up the board automatically, and neighbors will see you in the "New neighbors" corner so they can say hello.</p>
   <p class="note">Tip: if it's been a few days, mention it to the admin next time you see them in the lobby.</p>
   <div class="dfoot"><button class="btn" id="edit">Edit my request</button></div></div>`;
   $("#edit").onclick=()=>joinView(m,m.note||"");
@@ -211,7 +211,7 @@ function boardView(){
   if(!list.length){$("#main").innerHTML=`<div class="empty"><h3 style="font-size:22px;color:var(--ink)">${q?"Nothing matches that search":"Nothing here yet"}</h3><p>${q?"Try another word.":blurbs[tab]}</p>${tab==="hoa"&&!isAdmin?"":`<button class="btn pri" data-new="${defKind()}">+ New post</button>`}</div>`;return}
   $("#main").innerHTML=`<div class="feed">${list.map(card).join("")}</div>`;
 }
-const defKind=()=>({hoa:isAdmin?"hoa":"event",events:"event",outings:"outing",help:"help",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
+const defKind=()=>({events:"event",outings:"outing",help:"help",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
 
 function card(p){
   const K=KINDS[p.kind],mine=p.author===me,rs=responders(p.key),iDid=rs.includes(me),th=threadOf(p.key),open=openThreads.has(p.key);
@@ -249,7 +249,6 @@ function homeView(ps){
   const favors=allPosts().filter(p=>p.closed&&KINDS[p.kind].close&&p.at>month).length+ks.filter(k=>k.type!=="welcome"&&k.at>month).length;
   const fresh=nb.filter(id=>id!==me&&vAt(id)>month).sort((a,b)=>vAt(b)-vAt(a));
   const welcomed=new Set(ks.filter(k=>k.author===me&&k.type==="welcome").map(k=>k.to));
-  const hoa=ps.filter(p=>p.kind==="hoa").sort((a,b)=>b.at-a.at);
   const ideas=ps.filter(p=>p.kind==="idea").sort((a,b)=>responders(b.key).length-responders(a.key).length).slice(0,3);
   const next=ev[0];
   const line=next?`Next up: <b>${esc(next.title)}</b> on ${new Date(next.date+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}.`:"Nothing's on the calendar yet. Why not plan the first get-together?";
@@ -263,7 +262,6 @@ function homeView(ps){
      <div class="stat"><b>${recs.length}</b><span>${recs.length===1?"recommendation":"recommendations"} from neighbors</span></div><div class="stat"><b>${share}</b><span>${share===1?"thing":"things"} to take, buy or borrow</span></div></div></section>
    ${!me_.about&&!me_.interests?`<div class="nudge"><p><b>Help neighbors get to know you.</b> Add a line about yourself and a few interests, so people who share them can find you.</p><button class="btn pri" data-editme>Finish my profile</button></div>`:""}
    <div class="cols"><div>
-    ${hoa.length?sec("From the HOA",hoa.length>2?'<button class="btn link" data-t="hoa">All HOA notices</button>':"",`<div class="feed">${hoa.slice(0,2).map(card).join("")}</div>`):""}
     ${sec("Coming up",ev.length>3?'<button class="btn link" data-t="events">See all</button>':"",ev.length?`<div class="feed">${ev.slice(0,3).map(card).join("")}</div>`:`<div class="empty">No events yet. A potluck or game night in the common room is an easy first one.<br><br><button class="btn pri" data-new="event">Plan one</button></div>`)}
     ${help.length?sec("Neighbors who could use a hand","",`<div class="feed">${help.slice(0,3).map(card).join("")}</div>`):""}
     ${sec("Ideas for the building",'<button class="btn link" data-new="idea">Suggest an idea</button>',ideas.length?`<div class="feed">${ideas.map(card).join("")}</div>`:`<p class="note" style="margin:0">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`)}

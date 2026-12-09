@@ -47,7 +47,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <header class="awn">
   <div class="wrap hd">
     <svg width="64" height="72" viewBox="0 0 64 72" aria-hidden="true"><rect x="6" y="10" width="52" height="60" rx="3" fill="#f6c445"/><rect x="6" y="64" width="52" height="6" fill="#d9a92c"/><path d="M2 12 L32 2 L62 12Z" fill="#e8573a"/><g fill="#0f4c5c"><rect x="13" y="18" width="10" height="9" rx="1"/><rect x="27" y="18" width="10" height="9" rx="1"/><rect x="41" y="18" width="10" height="9" rx="1"/><rect x="13" y="33" width="10" height="9" rx="1"/><rect x="27" y="33" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="33" width="10" height="9" rx="1"/><rect x="13" y="48" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="48" width="10" height="9" rx="1"/><path d="M26 70 V53 a6 6 0 0 1 12 0 V70Z"/></g></svg>
-    <div><h1>Carlyle Connect</h1><p>Where Carlyle neighbors plan get-togethers, share what they have and lend a hand.</p></div>
+    <div><h1>Carlyle Connect</h1><p>Where Carlyle neighbors plan get-togethers, share what they have and lend a hand. Run by residents, not the HOA.</p></div>
     <div class="who"><span class="me" id="meLine"></span><button class="btn" id="thankBtn" hidden>Say thanks</button><button class="btn pri" id="newBtn" hidden>+ New post</button><button class="btn" id="outBtn" hidden>Sign out</button></div>
   </div>
   <div class="stripes"></div>
@@ -63,6 +63,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .search{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:10px}
 .search input{flex:1 1 240px;min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:16px}
 .note{font-size:14px;color:var(--mute)}
+.site-ft{margin-top:40px;padding-top:18px;padding-bottom:32px;border-top:1px solid var(--line)}.site-ft p{margin:0;font-size:13px;color:var(--mute);text-align:center}
 </style>
 <nav class="wrap" id="nav" hidden>
   <div class="tabs" role="tablist" id="tabs"></div>
@@ -124,6 +125,7 @@ h2.sec{font-size:26px;margin:32px 0 4px}
 .av{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:800 24px Archivo,sans-serif;color:#fff;grid-row:span 3;align-self:start}
 </style>
 <main class="wrap" id="main"><div class="panel"><h2>Opening the lobby…</h2><p class="note">Loading the board. If this doesn't change, make sure JavaScript is on.</p></div></main>
+<footer class="wrap site-ft"><p>Carlyle Connect is an independent site run by residents. It is not run by, affiliated with or endorsed by the Carlyle HOA, its board or building management. For official notices and HOA business, contact the board or management directly.</p></footer>
 
 <style>
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;background:var(--sunsoft);border-radius:18px;padding:clamp(20px,3.5vw,36px);margin-top:12px}
@@ -177,6 +179,6 @@ dialog::backdrop{background:#0008}
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
 </form></dialog>
 
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>
