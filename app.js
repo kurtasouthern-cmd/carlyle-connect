@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=10";
+import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=11";
 
 const KINDS={
   poll:{label:"Owner poll",tab:"votes",ico:"🗳️"},
@@ -13,7 +13,9 @@ const GOALS={
   support:{label:"Show of support",units:0,how:"No set target. Shows the Board how many units stand behind this."},
   special:{label:"Call a special meeting",units:34,how:"Owners of 34 units (20% of the votes) can call a special meeting by written request to the Board. Bylaws §2.4."},
   quorum:{label:"Reach a quorum",units:42,how:"A meeting needs 42 units present in person or by proxy (25%) to do business. Bylaws §2.6."},
-  majority:{label:"Majority of all owners",units:85,how:"Rejecting a budget or removing a director takes 85 units, a majority of all 168 votes. Bylaws §2.3 and §3.4."}
+  majority:{label:"Majority of all owners",units:85,how:"Rejecting a budget or removing a director takes 85 units, a majority of all 168 votes. Bylaws §2.3 and §3.4."},
+  agenda:{label:"Put an amendment to a vote",units:34,how:"When owners of 34 units (20%) propose an amendment to the Declaration or Bylaws, it must go to the owners at the next meeting, whether or not the Board agrees. Declaration §28.1."},
+  amend:{label:"Adopt an amendment",units:113,how:"Most amendments pass with the consent of 113 units (67% of the votes), at a meeting or in writing. Declaration §28.1 and §28.2.3."}
 };
 const POWERS=[
   ["Call a special meeting of owners","Written request from owners of 34 units (20%)","§2.4"],
@@ -22,6 +24,8 @@ const POWERS=[
   ["Reject a budget the Board adopts","85 units vote no (majority of all votes); otherwise it stands, even without a quorum","§2.3"],
   ["Remove a director, with or without cause","85 units vote yes (majority of all votes) at a regular or special meeting","§3.4"],
   ["Elect the Board","Annual meeting in the first quarter of each fiscal year; five directors, staggered three-year terms","§2.2, §3.1"],
+  ["Put an amendment to the Declaration or Bylaws to a vote","Owners of 34 units (20%) propose it, and it goes to the next owners' meeting even if the Board disagrees","Decl. §28.1"],
+  ["Adopt an amendment","Consent of 113 units (67%), at a meeting or in writing; some topics also need lender consent or a higher share","Decl. §28.2"],
   ["Vote without being there","A signed, dated proxy (good 11 months unless stated) or a voting representative named in writing","§1.4, §1.5"],
   ["Watch the Board at work","Any owner may attend any Board meeting, except executive sessions","§3.11"]
 ];
@@ -249,12 +253,12 @@ function card(p){
   </article>`;
 }
 
-function powerTable(){return `<table class="power"><thead><tr><th>What owners can do</th><th>What it takes</th><th>Bylaws</th></tr></thead><tbody>${POWERS.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="sec">${esc(r[2])}</td></tr>`).join("")}</tbody></table>`}
+function powerTable(){return `<table class="power"><thead><tr><th>What owners can do</th><th>What it takes</th><th>Section</th></tr></thead><tbody>${POWERS.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="sec">${esc(r[2])}</td></tr>`).join("")}</tbody></table>`}
 function powerView(){
   $("#main").innerHTML=`<h2 class="sec" style="margin-top:8px">Our voting power</h2>
-   <p class="lead">The Carlyle has ${TOTAL_UNITS} units and each unit has one vote. Here is what owners can do under our bylaws, and how many units it takes.</p>
+   <p class="lead">The Carlyle has ${TOTAL_UNITS} units and each unit has one vote. Here is what owners can do under our bylaws and Declaration, and how many units it takes.</p>
    ${powerTable()}
-   <p class="note" style="margin-top:14px">Washington law also lets any owner examine and copy the association's records, including budgets, minutes and the list of unit owners (RCW 64.34.372). The budget rule matters most: a budget stands unless 85 units vote it down, so staying home counts the same as saying yes. Summary of the Carlyle bylaws for owners' convenience; the signed bylaws on the owner portal are the official text.</p>`;
+   <p class="note" style="margin-top:14px">Washington law also lets any owner examine and copy the association's records, including budgets, minutes and the list of unit owners (RCW 64.34.372). The budget rule matters most: a budget stands unless 85 units vote it down, so staying home counts the same as saying yes. Summary of the Carlyle bylaws (§) and Declaration (Decl. §) for owners' convenience; the signed documents on the owner portal are the official text.</p>`;
 }
 
 function homeView(ps){
