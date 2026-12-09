@@ -6,7 +6,7 @@
 <title>Carlyle Connect</title>
 <script>if(location.hostname.endsWith("github.io"))location.replace("https://carlyle-connect.web.app/"+location.hash)</script>
 
-<meta name="description" content="The private neighbor board for Carlyle residents."><meta name="robots" content="noindex">
+<meta name="description" content="Polls and initiatives for Carlyle owners."><meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -47,8 +47,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 <header class="awn">
   <div class="wrap hd">
     <svg width="64" height="72" viewBox="0 0 64 72" aria-hidden="true"><rect x="6" y="10" width="52" height="60" rx="3" fill="#f6c445"/><rect x="6" y="64" width="52" height="6" fill="#d9a92c"/><path d="M2 12 L32 2 L62 12Z" fill="#e8573a"/><g fill="#0f4c5c"><rect x="13" y="18" width="10" height="9" rx="1"/><rect x="27" y="18" width="10" height="9" rx="1"/><rect x="41" y="18" width="10" height="9" rx="1"/><rect x="13" y="33" width="10" height="9" rx="1"/><rect x="27" y="33" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="33" width="10" height="9" rx="1"/><rect x="13" y="48" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="48" width="10" height="9" rx="1"/><path d="M26 70 V53 a6 6 0 0 1 12 0 V70Z"/></g></svg>
-    <div><h1>Carlyle Connect</h1><p>Where Carlyle neighbors plan get-togethers, share what they have, lend a hand and say thanks.</p></div>
-    <div class="who"><span class="me" id="meLine"></span><button class="btn" id="thankBtn" hidden>Say thanks</button><button class="btn pri" id="newBtn" hidden>+ New post</button><button class="btn" id="outBtn" hidden>Sign out</button></div>
+    <div><h1>Carlyle Connect</h1><p>Where Carlyle owners vote, organize and get things done together.</p></div>
+    <div class="who"><span class="me" id="meLine"></span><button class="btn" id="thankBtn" hidden>Say thanks</button><button class="btn pri" id="newBtn" hidden>+ New</button><button class="btn" id="outBtn" hidden>Sign out</button></div>
   </div>
   <div class="stripes"></div>
 </header>
@@ -112,6 +112,22 @@ main{padding-block:8px 64px}
 .mem{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px}
 .mem .grow{flex:1 1 220px}
 h2.sec{font-size:26px;margin:32px 0 4px}
+.poll{grid-column:2;display:grid;gap:8px;margin-top:12px}
+.opt{position:relative;display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;overflow:hidden;text-align:left;font-weight:600}
+.opt:disabled{cursor:default}
+.opt .bar{position:absolute;inset:0 auto 0 0;background:var(--sunsoft);z-index:0;transition:width .4s}
+.opt .ol,.opt .cnt{position:relative;z-index:1}.opt .cnt{font-weight:500;color:var(--mute);white-space:nowrap;font-size:14px}
+.opt.mine{border-color:var(--teal2)}.opt:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.goal{grid-column:2;margin-top:12px;display:grid;gap:6px}
+.goal .gl{font-size:15px}
+.track{height:12px;border-radius:6px;background:var(--soft);border:1px solid var(--line);overflow:hidden}.track span{display:block;height:100%;background:var(--coral);border-radius:6px}
+.lead{max-width:70ch;margin:6px 0 14px}
+table.power{width:100%;max-width:980px;border-collapse:collapse;font-size:15px}
+table.power th{text-align:left;font-weight:600;background:var(--soft);padding:10px 12px;border-bottom:1.5px solid var(--line)}
+table.power td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+table.power td.sec{white-space:nowrap;color:var(--mute)}
+.powlist{list-style:none;margin:0;padding:0;display:grid;gap:10px}.powlist li{display:grid;gap:2px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px}.powlist span{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table.power thead{display:none}table.power tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}table.power td{border:0;padding:2px 0}}
 .secHd{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
 .chipz{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;margin-top:6px}
 .chip{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
@@ -156,6 +172,10 @@ dialog::backdrop{background:#0008}
     <div class="fld"><label for="fTime">Time</label><input id="fTime" type="time"></div>
   </div>
   <div class="fld" id="whereRow"><label for="fWhere">Where</label><input id="fWhere" maxlength="80"></div>
+  <div class="fld" id="optRow" hidden><label for="fOptions">Choices (one per line, 2 to 6)</label><textarea id="fOptions" maxlength="600" placeholder="Yes
+No
+Need more information"></textarea></div>
+  <div class="fld" id="goalRow" hidden><label for="fGoal">What is this building toward?</label><select id="fGoal"></select></div>
   <div class="fld" id="priceRow" hidden><label for="fPrice">Price</label><input id="fPrice" maxlength="30" placeholder="40, or best offer"></div>
   <div class="fld" id="catRow"><label for="fCat">Category</label><select id="fCat"></select></div>
   <div class="fld" id="contactRow"><label for="fContact">Their contact (phone, website)</label><input id="fContact" maxlength="120"></div>
@@ -172,6 +192,6 @@ dialog::backdrop{background:#0008}
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
 </form></dialog>
 
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
