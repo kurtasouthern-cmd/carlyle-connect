@@ -54,11 +54,13 @@ service cloud.firestore {
       allow create: if isVerified()
         && request.resource.data.author == request.auth.uid
         && request.resource.data.title is string && request.resource.data.title.size() <= 120
-        && request.resource.data.r == {} && request.resource.data.c == {};
+        && request.resource.data.r == {} && request.resource.data.c == {}
+        && (request.resource.data.kind != 'hoa' || isAdmin());
       allow update: if isAdmin()
         // the author edits their own post, but not other people's RSVPs or comments
         || (isVerified() && resource.data.author == request.auth.uid
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['author', 'r', 'c']))
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['author', 'r', 'c'])
+            && (request.resource.data.kind != 'hoa' || isAdmin()))
         // anyone verified adds or removes only their own RSVP and their own comments
         || (isVerified()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r', 'c'])
