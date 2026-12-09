@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, deleteField, arrayUnion, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=4";
+import { firebaseConfig, ADMIN_EMAIL } from "./config.js?v=6";
 
 const KINDS={
   hoa:{label:"HOA notice",tab:"hoa",ico:"📋",resp:"👍 Got it",respd:"Read by",adminOnly:true},
@@ -13,7 +13,7 @@ const KINDS={
   lend:{label:"Available to borrow",tab:"share",ico:"🧰",resp:"I'd like to borrow",respd:"Asked to borrow",close:["Mark lent out","Lent out"]},
   idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
 };
-const TABS=[["home","Home"],["hoa","HOA"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free & borrow"],["ideas","Ideas"],["neighbors","Neighbors"],["thanks","Thank-you wall"]];
+const TABS=[["home","Home"],["hoa","HOA"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free & borrow"],["ideas","Ideas"],["neighbors","Neighbors"],["thanks","Thanks"]];
 const CATS=["Handyman","Plumber","Electrician","Cleaner","Pet care","Babysitter","Movers","Painter","Locksmith","Restaurant or shop","Other"];
 const AVC=["#0f4c5c","#e8573a","#7a5af5","#1f8a70","#c9822b","#3d6fd6","#b8467a"];
 const $=s=>document.querySelector(s);
@@ -25,7 +25,7 @@ const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","De
 
 let auth,db,me=null,authUser=null,isAdmin=false;
 let members={},verified={},posts={},kudos={},requests={},myReq=null,dirLoaded=false;
-let tab=location.hash.slice(1)||"home",q="",editing=null,kind="event";const openThreads=new Set();
+let tab=location.hash.slice(1)||"home",q="",editing=null,kind="event";const openThreads=new Set(),openBodies=new Set();
 let unsubs=[];
 
 function fail(t){$("#main").innerHTML=`<div class="panel"><h2>Can't open the board</h2><p>${esc(t)}</p></div>`}
@@ -97,10 +97,12 @@ function previewCards(){return `<h2 class="sec" style="text-align:center">What's
 function hideChrome(){$("#nav").hidden=true;$("#newBtn").hidden=true;$("#thankBtn").hidden=true;$("#meLine").textContent="";$("#outBtn").hidden=!authUser}
 
 /* ---------- helpers ---------- */
+const cleanUnit=u=>String(u||"").replace(/^\s*(unit|apt\.?|#)\s*/i,"").replace(/\s*unit\s*$/i,"").trim().toUpperCase();
+const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
 const isVer=id=>!!verified[id]&&!!members[id];
 const vAt=id=>verified[id]||0;
 const first=id=>members[id]?.name?.split(" ")[0]||"Neighbor";
-const nameOf=id=>{const m=members[id];return m?`${m.name||"Neighbor"} (${m.unit||"?"})`:"A former neighbor"};
+const nameOf=id=>{const m=members[id];return m?`${m.name||"Neighbor"} (${cleanUnit(m.unit)||"?"})`:"A former neighbor"};
 const avatar=id=>{const n=members[id]?.name||requests[id]?.name||"?";let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return `<div class="av" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(n.trim()[0]?.toUpperCase()||"?")}</div>`};
 const neighbors=()=>Object.keys(members).filter(isVer);
 const allPosts=()=>Object.entries(posts).filter(([,p])=>isVer(p.author)&&KINDS[p.kind]).map(([id,p])=>({...p,key:id}));
@@ -121,7 +123,7 @@ function render(){
   if(!dirLoaded){$("#main").innerHTML=`<div class="panel"><h2>Opening the lobby…</h2></div>`;return}
   const mine=members[me];
   if(!mine)return joinView(myReq||{});
-  $("#meLine").textContent=`${mine.name} · Unit ${mine.unit}${isAdmin?" · Admin":""}`;
+  $("#meLine").textContent=`${mine.name} · Unit ${cleanUnit(mine.unit)}${isAdmin?" · Admin":""}`;
   $("#nav").hidden=false;$("#newBtn").hidden=false;$("#thankBtn").hidden=false;
   boardView();
   document.querySelectorAll("[data-cin]").forEach(i=>{if(keep[i.dataset.cin])i.value=keep[i.dataset.cin]});
@@ -149,7 +151,7 @@ function joinView(m={},note=""){
   $("#reV")?.addEventListener("click",async()=>{await authUser.reload();await authUser.getIdToken(true);location.reload()});
   $("#jBack").onclick=()=>{if(editingMe){render.force=true;$("#join").remove();render()}else signOut(auth)};
   $("#join").onsubmit=async e=>{e.preventDefault();
-    const d={name:$("#jName").value.trim(),unit:$("#jUnit").value.trim().toUpperCase(),about:$("#jAbout").value.trim(),interests:$("#jInt").value.trim(),skills:$("#jSkills").value.trim(),pets:$("#jPets").value.trim(),contact:$("#jContact").value.trim(),at:members[me]?.at||Date.now()};
+    const d={name:$("#jName").value.trim(),unit:cleanUnit($("#jUnit").value),about:$("#jAbout").value.trim(),interests:$("#jInt").value.trim(),skills:$("#jSkills").value.trim(),pets:$("#jPets").value.trim(),contact:$("#jContact").value.trim(),at:members[me]?.at||Date.now()};
     if(!d.name||!d.unit){$("#jMsg").textContent="Please add your name and unit.";return}
     $("#jMsg").textContent="Saving…";
     try{
@@ -188,7 +190,7 @@ function boardView(){
   $("#count").textContent=list.length?`${list.length} post${list.length>1?"s":""}`:"";
   const blurbs={hoa:"No HOA notices right now. Board updates and reminders will show up here.",events:"No events on the calendar yet. A potluck, a game night or a holiday party in the common room is a great start.",outings:"No outings planned. Suggest a farmers market walk, a concert or a dinner out.",help:"Nobody needs a hand right now. Need a ride, a pet sitter or an extra pair of hands? Just ask.",recs:"No recommendations yet. Know a great handyman or dog walker? Share them.",share:"Nothing to give away or lend yet. Have a ladder, a drill or a carpet cleaner that sits in a closet? List it.",ideas:"No ideas yet. A lending library in the lobby? A rooftop movie night? Suggest it and let neighbors vote."};
   if(!list.length){$("#main").innerHTML=`<div class="empty"><h3 style="font-size:22px;color:var(--ink)">${q?"Nothing matches that search":"Nothing here yet"}</h3><p>${q?"Try another word.":blurbs[tab]}</p>${tab==="hoa"&&!isAdmin?"":`<button class="btn pri" data-new="${defKind()}">+ New post</button>`}</div>`;return}
-  $("#main").innerHTML=`<div class="board">${list.map(card).join("")}</div>`;
+  $("#main").innerHTML=`<div class="feed">${list.map(card).join("")}</div>`;
 }
 const defKind=()=>({hoa:isAdmin?"hoa":"event",events:"event",outings:"outing",help:"help",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
 
@@ -203,7 +205,7 @@ function card(p){
    <div class="kind">${esc(K.label)} ${p.closed?`<span class="tag done">${esc(K.close[1])}</span>`:""}</div>
    <h3>${esc(p.title)}</h3>
    <div class="meta">${bits?bits+"<br>":""}${esc(nameOf(p.author))} · ${ago(p.at)}</div>
-   ${p.body?`<p class="body">${esc(p.body)}</p>`:""}
+   ${p.body?`<p class="body ${p.body.length>320&&!openBodies.has(p.key)?"clamp":""}">${esc(p.body)}</p>${p.body.length>320?`<div class="acts" style="margin-top:0"><button class="btn link sm" data-more="${esc(p.key)}">${openBodies.has(p.key)?"Show less":"Read more"}</button></div>`:""}`:""}
    ${p.contact?`<p class="body"><b>Contact:</b> ${esc(p.contact)}</p>`:""}
    ${rs.length?`<div class="ppl"><b>${esc(K.respd)} (${rs.length}):</b> ${rs.map(id=>esc(nameOf(id))).join(", ")}</div>`:""}
    ${!mine&&contact&&K.close?`<div class="ppl">Reach ${esc(first(p.author))}: ${esc(contact)}</div>`:""}
@@ -214,7 +216,7 @@ function card(p){
     ${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}
     ${mine||isAdmin?`<button class="btn sm" data-del="${esc(p.key)}">${mine?"Delete":"Remove"}</button>`:""}
    </div>
-   ${open?`<div class="thread">${th.map(c=>`<div class="cm"><b>${esc(first(c.author))}</b> <span class="note">${esc(members[c.author]?.unit||"")} · ${ago(c.at)}</span>${c.author===me||isAdmin?` <button class="btn link sm" data-dc="${esc(p.key+"|"+c.author+"|"+c.id)}">remove</button>`:""}<div>${esc(c.text)}</div></div>`).join("")}
+   ${open?`<div class="thread">${th.map(c=>`<div class="cm"><b>${esc(first(c.author))}</b> <span class="note">${esc(cleanUnit(members[c.author]?.unit))} · ${ago(c.at)}</span>${c.author===me||isAdmin?` <button class="btn link sm" data-dc="${esc(p.key+"|"+c.author+"|"+c.id)}">remove</button>`:""}<div>${esc(c.text)}</div></div>`).join("")}
      <form class="cform" data-cf="${esc(p.key)}"><input data-cin="${esc(p.key)}" maxlength="400" placeholder="${p.kind==="event"?"I'll bring a salad!":"Write a comment"}" aria-label="Comment"><button class="btn sm pri">Send</button></form></div>`:""}
   </article>`;
 }
@@ -232,22 +234,24 @@ function homeView(ps){
   const ideas=ps.filter(p=>p.kind==="idea").sort((a,b)=>responders(b.key).length-responders(a.key).length).slice(0,3);
   const next=ev[0];
   const line=next?`Next up: <b>${esc(next.title)}</b> on ${new Date(next.date+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}.`:"Nothing's on the calendar yet. Why not plan the first get-together?";
+  const share=ps.filter(p=>(p.kind==="free"||p.kind==="lend")&&!p.closed).length;
+  const sec=(title,link,body)=>`<div class="secHd"><h2 class="sec">${title}</h2>${link||""}</div><div style="margin-top:12px">${body}</div>`;
   $("#main").innerHTML=`<section class="hero"><div><h2>${greet}, ${esc(first(me))}.</h2><p>${line}</p>
      <div class="acts" style="margin-top:16px"><button class="btn pri" data-new="event">Plan a get-together</button><button class="btn" data-new="help">Ask for a hand</button></div></div>
-    <div class="stats"><div class="stat"><b>${nb.length}</b><span>neighbors on Carlyle Connect</span></div><div class="stat"><b>${ev.length}</b><span>events and outings coming up</span></div>
-     <div class="stat"><b>${favors}</b><span>favors and thank-yous this month</span></div><div class="stat"><b>${ps.filter(p=>(p.kind==="free"||p.kind==="lend")&&!p.closed).length}</b><span>things to take or borrow</span></div></div></section>
-   ${hoa.length?`<div class="secHd"><h2 class="sec">From the HOA</h2>${hoa.length>2?'<button class="btn link" data-t="hoa">All HOA notices</button>':""}</div><div class="board" style="margin-top:12px">${hoa.slice(0,2).map(card).join("")}</div>`:""}
+    <div class="stats"><div class="stat"><b>${nb.length}</b><span>${nb.length===1?"neighbor":"neighbors"} on Carlyle Connect</span></div><div class="stat"><b>${ev.length}</b><span>${ev.length===1?"event or outing":"events and outings"} coming up</span></div>
+     <div class="stat"><b>${favors}</b><span>${favors===1?"favor or thank-you":"favors and thank-yous"} this month</span></div><div class="stat"><b>${share}</b><span>${share===1?"thing":"things"} to take or borrow</span></div></div></section>
    ${!me_.about&&!me_.interests?`<div class="nudge"><p><b>Help neighbors get to know you.</b> Add a line about yourself and a few interests, so people who share them can find you.</p><button class="btn pri" data-editme>Finish my profile</button></div>`:""}
-   ${fresh.length?`<h2 class="sec">New neighbors</h2><p class="note">A friendly hello goes a long way when you've just moved in.</p><div class="board" style="margin-top:12px">${fresh.slice(0,6).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`:""}
-   <div class="secHd"><h2 class="sec">Coming up</h2>${ev.length>3?'<button class="btn link" data-t="events">See all events</button>':""}</div>
-   ${ev.length?`<div class="board" style="margin-top:12px">${ev.slice(0,3).map(card).join("")}</div>`:`<div class="empty" style="margin-top:12px">No events yet. A potluck or game night in the common room is an easy first one. <button class="btn pri" data-new="event">Plan one</button></div>`}
-   ${help.length?`<h2 class="sec">Neighbors who could use a hand</h2><div class="board" style="margin-top:12px">${help.slice(0,3).map(card).join("")}</div>`:""}
-   <div class="secHd"><h2 class="sec">Thank-you wall</h2><button class="btn link" data-t="thanks">See the whole wall</button></div>
-   ${ks.length?`<div class="wall">${ks.slice(0,6).map(tyNote).join("")}</div>`:`<div class="empty" style="margin-top:12px">Has a neighbor helped you out? Be the first to say thanks where everyone can see it. <button class="btn pri" data-thank="">Say thanks</button></div>`}
-   <div class="secHd"><h2 class="sec">Ideas for the building</h2><button class="btn link" data-new="idea">Suggest an idea</button></div>
-   ${ideas.length?`<div class="board" style="margin-top:12px">${ideas.map(card).join("")}</div>`:`<p class="note">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`}
-   <h2 class="sec">How we look out for each other</h2>
-   <ul class="rules"><li><b>Be kind and assume the best.</b> We share walls, elevators and a common room.</li><li><b>Say thanks.</b> A note on the wall makes helping feel worth it.</li><li><b>Keep the common room as you found it.</b> Hosts tidy up after their events.</li><li><b>Close the loop.</b> Mark things taken or covered so nobody knocks on your door for nothing.</li><li><b>Recommend people you've actually used.</b> Your neighbors are trusting you.</li><li><b>Keep it in the building.</b> Don't share neighbors' details outside Carlyle Connect.</li></ul>`;
+   <div class="cols"><div>
+    ${hoa.length?sec("From the HOA",hoa.length>2?'<button class="btn link" data-t="hoa">All HOA notices</button>':"",`<div class="feed">${hoa.slice(0,2).map(card).join("")}</div>`):""}
+    ${sec("Coming up",ev.length>3?'<button class="btn link" data-t="events">See all</button>':"",ev.length?`<div class="feed">${ev.slice(0,3).map(card).join("")}</div>`:`<div class="empty">No events yet. A potluck or game night in the common room is an easy first one.<br><br><button class="btn pri" data-new="event">Plan one</button></div>`)}
+    ${help.length?sec("Neighbors who could use a hand","",`<div class="feed">${help.slice(0,3).map(card).join("")}</div>`):""}
+    ${sec("Ideas for the building",'<button class="btn link" data-new="idea">Suggest an idea</button>',ideas.length?`<div class="feed">${ideas.map(card).join("")}</div>`:`<p class="note" style="margin:0">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`)}
+   </div><aside>
+    ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">A friendly hello goes a long way when you've just moved in.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
+    ${sec("Thank-you wall",ks.length?'<button class="btn link" data-t="thanks">See all</button>':"",ks.length?`<div class="wall" style="margin-top:0">${ks.slice(0,4).map(tyNote).join("")}</div>`:`<div class="empty">Has a neighbor helped you out? Be the first to say thanks where everyone can see it.<br><br><button class="btn pri" data-thank="">Say thanks</button></div>`)}
+    <h2 class="sec">How we look out for each other</h2>
+    <ul class="rules" style="columns:1"><li><b>Be kind and assume the best.</b> We share walls, elevators and a common room.</li><li><b>Say thanks.</b> A note on the wall makes helping feel worth it.</li><li><b>Keep the common room as you found it.</b> Hosts tidy up after their events.</li><li><b>Close the loop.</b> Mark things taken or covered so nobody knocks on your door for nothing.</li><li><b>Recommend people you've actually used.</b> Your neighbors are trusting you.</li><li><b>Keep it in the building.</b> Don't share neighbors' details outside Carlyle Connect.</li></ul>
+   </aside></div>`;
 }
 
 function personCard(id,welcomedAlready,admin){
@@ -255,7 +259,7 @@ function personCard(id,welcomedAlready,admin){
   const ints=tags(m.interests),shared=ints.filter(i=>mineInt.includes(i.toLowerCase())&&id!==me);
   const isNew=admin!=="p"&&vAt(id)>Date.now()-30*864e5,req=requests[id];
   return `<article class="card">${avatar(id)}
-   <div class="kind">Unit ${esc(m.unit)}${isNew?' <span class="tag">New neighbor</span>':""}${id===me?" · you":""}</div>
+   <div class="kind">Unit ${esc(cleanUnit(m.unit))}${isNew?' <span class="tag">New neighbor</span>':""}${id===me?" · you":""}</div>
    <h3>${esc(m.name)}</h3>
    <div class="meta">${esc(m.about||"")}</div>
    ${ints.length?`<div class="chipz">${ints.map(i=>`<span class="chip ${shared.includes(i)?"match":""}">${esc(i)}</span>`).join("")}</div>`:""}
@@ -278,7 +282,7 @@ function peopleView(pending){
    <div class="board" style="margin-top:12px">${ver.map(id=>personCard(id,welcomed.has(id),isAdmin?"v":"")).join("")}</div>`;
 }
 function tyNote(k){
-  return `<div class="ty ${k.type==="welcome"?"wel":""}"><b>${k.type==="welcome"?"👋 Welcome":"💛 Thank you"}, ${esc(members[k.to]?first(k.to)+" ("+members[k.to].unit+")":"neighbor")}!</b><p>${esc(k.text)}</p>
+  return `<div class="ty ${k.type==="welcome"?"wel":""}"><b>${k.type==="welcome"?"👋 Welcome":"💛 Thank you"}, ${esc(members[k.to]?first(k.to)+" ("+cleanUnit(members[k.to].unit)+")":"neighbor")}!</b><p>${esc(k.text)}</p>
     <div class="note">From ${esc(nameOf(k.author))} · ${ago(k.at)}${k.author===me||isAdmin?` <button class="btn link sm" data-dk="${esc(k.id)}">remove</button>`:""}</div></div>`;
 }
 function thanksView(){
@@ -357,6 +361,7 @@ document.addEventListener("click",e=>{
   if(d.t){render.force=true;tab=d.t;q="";$("#q").value="";history.replaceState(null,"","#"+tab);render();return scrollTo({top:0})}
   if(d.thank!==undefined)return openThanks(d.thank);
   if(d.welcome)return openThanks(d.welcome,"","welcome");
+  if(d.more){openBodies.has(d.more)?openBodies.delete(d.more):openBodies.add(d.more);render.force=true;return render()}
   if(d.th){openThreads.has(d.th)?openThreads.delete(d.th):openThreads.add(d.th);render();if(openThreads.has(d.th))document.querySelector(`[data-cin="${CSS.escape(d.th)}"]`)?.focus();return}
   if(d.r){const on=!!posts[d.r]?.r?.[me];return save(updateDoc(doc(db,"posts",d.r),{["r."+me]:on?deleteField():true}))}
   if(d.edit){const p=allPosts().find(x=>x.key===d.edit);if(p)openComposer(p.kind,p);return}
