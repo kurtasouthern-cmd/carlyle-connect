@@ -52,6 +52,26 @@ function flagged(...texts){
     const m=s.match(BAD_RE)||joined.match(BAD_RE);if(m)return m[0]}
   return null}
 const modMsg=w=>`Let's keep Carlyle Connect friendly. Please reword “${w}” and try again.`;
+/* ---------- house rules checks (posts and comments; not private notes, not the admin) ---------- */
+const UNIT_RE=/\b(?:unit|units|apt|apartment|condo|suite)\s*#?\s*\d{1,4}[a-z]?\b|#\s?\d{2,4}[a-z]?\b/i;
+const COMPLAINT_RE=/\b(?:noise|noisy|loud|stomp\w*|smok\w*|vap\w*|odou?r|smell\w*|bark\w*|rude|inconsiderate|disrespectful|annoying|complain\w*|harass\w*|sick of|fed up|trash|garbage|mess(?:y|es)?|dirty|filthy|creepy|stole|steal\w*|problem with|issue with|parks? in|parked in|keeps? (?:parking|blocking|leaving|slamming))\b/i;
+const NEIGHBOR_RE=/\b(?:neighbou?rs?|upstairs|downstairs|next door|across the hall|below me|above me|whoever|the person who|the people in|the guy in|the woman in|the lady in|the tenants?|the owners? of|unit|apt)\b/i;
+const HOA_RE=/\b(?:hoa dues|dues|special assessment|assessments?|bylaws?|cc&rs|ccrs|violations?|board vote|board meeting|reserve study|management company|property manager|hoa fees?)\b/i;
+function ruleCheck(...texts){
+  if(isAdmin)return null;
+  const t=texts.filter(Boolean).join("\n");
+  if(COMPLAINT_RE.test(t)&&(UNIT_RE.test(t)||NEIGHBOR_RE.test(t)))return {block:true,msg:"House rules 1 and 3: complaints about specific neighbors or units don't go on Carlyle Connect. Please contact the board or management, or send a private note to the admin."};
+  if(HOA_RE.test(t))return {block:false,msg:"House rule 3: this sounds like HOA business. For official answers, contact the board or management directly. You can still post it if it's a general question."};
+  return null;
+}
+const warned=new Set();
+// returns true when the post may go ahead; shows the message otherwise
+function passesRules(show,...texts){
+  const r=ruleCheck(...texts);if(!r)return true;
+  if(r.block){show(r.msg);return false}
+  const key=texts.join("|");if(warned.has(key))return true;
+  warned.add(key);show(r.msg+" Click again to post anyway.");return false;
+}
 // one post per 24 hours; anything more waits for the admin's approval (enforced in firestore.rules too)
 const RULES=[
   ["Be a good neighbor.","Disagree about ideas, not people. No insults, harassment or name-calling, and no posts aimed at a specific unit or resident."],
@@ -387,6 +407,7 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
   if(kind==="sell"&&!p.price){$("#fMsg").textContent="Please add a price (or \"best offer\").";return}
   if(!p.title){$("#fMsg").textContent="Please add a title.";return}
   {const w=flagged(p.title,p.body,p.where,p.contact,p.price);if(w){$("#fMsg").textContent=modMsg(w);return}}
+  if(!(kind==="q"&&$("#fPriv").checked)&&!passesRules(m=>$("#fMsg").textContent=m,p.title,p.body,p.where))return;
   if((kind==="event"||kind==="outing")&&!p.date){$("#fMsg").textContent="Please pick a date.";return}
   if(p.date&&p.date<today()){$("#fMsg").textContent="That date has already passed.";return}
   $("#dlg").close();
@@ -417,6 +438,7 @@ const confirmed=new Set();
 document.addEventListener("submit",e=>{const f=e.target.closest("[data-cf]");if(!f)return;e.preventDefault();
   const inp=f.querySelector("input"),text=inp.value.trim();if(!text)return;
   {const w=flagged(text);if(w){toast(modMsg(w));inp.focus();return}}
+  if(!passesRules(m=>toast(m.replace("Click again","Press Send again")),text)){inp.focus();return}
   inp.value="";
   save(updateDoc(doc(db,"posts",f.dataset.cf),{["c."+me]:arrayUnion({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),text,at:Date.now()})}));
 });
