@@ -1,7 +1,14 @@
 rules_version = '2';
 // Carlyle Connect security rules.
 // Paste this into Firebase console > Firestore Database > Rules, then Publish.
-// Replace kurtasouthern@gmail.com with the admin's sign-in email (same as config.js).
+// The admin email must match ADMIN_EMAIL in config.js.
+//
+// Data layout (kept small so a 168-unit building stays inside the free plan):
+//   meta/verified   one doc: { <uid>: <verifiedAtMillis>, ... }      admin writes
+//   meta/directory  one doc: { <uid>: { name, unit, about, ... } }  each verified resident writes only their own key
+//   requests/<uid>  join requests with a note for the admin          the requester and the admin
+//   posts/<id>      board posts, with RSVPs in r.<uid> and comments in c.<uid>
+//   kudos/<id>      thank-you wall
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -10,60 +17,61 @@ service cloud.firestore {
         && request.auth.token.email == 'kurtasouthern@gmail.com'
         && request.auth.token.email_verified == true;
     }
+    function verifiedPath() { return /databases/$(database)/documents/meta/verified; }
     function isVerified() {
-      return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/verified/$(request.auth.uid)));
+      return isAdmin()
+        || (signedIn() && exists(verifiedPath()) && request.auth.uid in get(verifiedPath()).data);
     }
-    function setsMe(field) { return signedIn() && request.resource.data[field] == request.auth.uid; }
-    function ownsIt(field) { return signedIn() && resource.data[field] == request.auth.uid; }
-    function textOk(max) { return request.resource.data.text is string && request.resource.data.text.size() <= max; }
+    function onlyMyKey(newMap, oldMap) { return newMap.diff(oldMap).affectedKeys().hasOnly([request.auth.uid]); }
 
-    // Resident profiles. Everyone writes only their own.
-    match /members/{uid} {
-      allow read: if isVerified() || (signedIn() && request.auth.uid == uid);
-      allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.name is string && request.resource.data.name.size() <= 60
-        && request.resource.data.unit is string && request.resource.data.unit.size() <= 12;
-      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
-    }
-
-    // Private note to the admin for verification.
-    match /requests/{uid} {
-      allow read, write: if isAdmin() || (signedIn() && request.auth.uid == uid);
-    }
-
-    // Who the admin has verified. Only the admin can write.
-    match /verified/{uid} {
-      allow read: if isVerified() || (signedIn() && request.auth.uid == uid);
+    match /meta/verified {
+      allow read: if signedIn();
       allow write: if isAdmin();
     }
 
-    // Board posts: only verified residents can read or post.
+    match /meta/directory {
+      allow read: if isVerified();
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (isVerified() && onlyMyKey(request.resource.data, resource.data)
+            && (!(request.auth.uid in request.resource.data)
+                || (request.resource.data[request.auth.uid].name is string
+                    && request.resource.data[request.auth.uid].name.size() <= 60
+                    && request.resource.data[request.auth.uid].unit is string
+                    && request.resource.data[request.auth.uid].unit.size() <= 12)));
+      allow delete: if isAdmin();
+    }
+
+    match /requests/{uid} {
+      allow read, delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.unit is string && request.resource.data.unit.size() <= 12;
+    }
+
     match /posts/{id} {
       allow read: if isVerified();
-      allow create: if isVerified() && setsMe('author')
-        && request.resource.data.title is string && request.resource.data.title.size() <= 120;
-      allow update: if isVerified() && ownsIt('author') && request.resource.data.author == resource.data.author;
-      allow delete: if isAdmin() || (isVerified() && ownsIt('author'));
+      allow create: if isVerified()
+        && request.resource.data.author == request.auth.uid
+        && request.resource.data.title is string && request.resource.data.title.size() <= 120
+        && request.resource.data.r == {} && request.resource.data.c == {};
+      allow update: if isAdmin()
+        // the author edits their own post, but not other people's RSVPs or comments
+        || (isVerified() && resource.data.author == request.auth.uid
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['author', 'r', 'c']))
+        // anyone verified adds or removes only their own RSVP and their own comments
+        || (isVerified()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r', 'c'])
+            && onlyMyKey(request.resource.data.r, resource.data.r)
+            && onlyMyKey(request.resource.data.c, resource.data.c));
+      allow delete: if isAdmin() || (isVerified() && resource.data.author == request.auth.uid);
     }
 
-    // RSVPs, "I can help", +1s. One per person per post.
-    match /responses/{id} {
-      allow read: if isVerified();
-      allow create: if isVerified() && setsMe('user') && id == request.resource.data.post + '_' + request.auth.uid;
-      allow delete: if isAdmin() || ownsIt('user');
-    }
-
-    match /comments/{id} {
-      allow read: if isVerified();
-      allow create: if isVerified() && setsMe('author') && textOk(400);
-      allow delete: if isAdmin() || ownsIt('author');
-    }
-
-    // Thank-you wall and welcomes.
     match /kudos/{id} {
       allow read: if isVerified();
-      allow create: if isVerified() && setsMe('author') && textOk(280);
-      allow delete: if isAdmin() || ownsIt('author');
+      allow create: if isVerified() && request.resource.data.author == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() <= 280;
+      allow delete: if isAdmin() || (isVerified() && resource.data.author == request.auth.uid);
     }
   }
 }
