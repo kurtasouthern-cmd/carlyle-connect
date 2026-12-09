@@ -12,9 +12,10 @@ const KINDS={
   free:{label:"Free to a good home",tab:"share",ico:"🎁",resp:"I'd like it",respd:"Interested",close:["Mark taken","Taken"]},
   sell:{label:"For sale",tab:"share",ico:"🏷️",resp:"I'm interested",respd:"Interested",close:["Mark sold","Sold"]},
   lend:{label:"Available to borrow",tab:"share",ico:"🧰",resp:"I'd like to borrow",respd:"Asked to borrow",close:["Mark lent out","Lent out"]},
+  q:{label:"Question, comment or concern",tab:"questions",ico:"❓",resp:"I'm wondering too",respd:"Also wondering",close:["Mark answered","Answered"]},
   idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
 };
-const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["maint","Maintenance"],["recs","Recommendations"],["share","Free, sell & borrow"],["ideas","Ideas"],["neighbors","Neighbors"]];
+const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["maint","Maintenance"],["recs","Recommendations"],["share","Free, sell & borrow"],["questions","Questions"],["ideas","Ideas"],["neighbors","Neighbors"]];
 const CATS=["Cleaner","Pet care","Babysitter","Movers","Restaurant or shop","Other"];
 const MCATS=["Handyman","Plumber","Electrician","Heating & cooling","Appliance repair","Windows & doors","Painter","Flooring","Locksmith","General contractor","Other repairs"];
 const digits=s=>String(s||"").replace(/\D/g,"");
@@ -215,7 +216,7 @@ function boardView(){
   if(tab==="ideas")list.sort((a,b)=>responders(b.key).length-responders(a.key).length||b.at-a.at);
   else list.sort((a,b)=>(!!a.closed-!!b.closed)||byDate(a,b));
   $("#count").textContent=list.length?`${list.length} post${list.length>1?"s":""}`:"";
-  const blurbs={hoa:"No HOA notices right now. Board updates and reminders will show up here.",events:"No events on the calendar yet. A potluck, a game night or a holiday party in the common room is a great start.",outings:"No outings planned. Suggest a farmers market walk, a concert or a dinner out.",help:"Nobody needs a hand right now. Need a ride, a pet sitter or an extra pair of hands? Just ask.",recs:"No recommendations yet. Know a great handyman or dog walker? Share them.",share:"Nothing listed yet. Giving something away, selling furniture before a move, or have a ladder you could lend? List it here.",ideas:"No ideas yet. A lending library in the lobby? A rooftop movie night? Suggest it and let neighbors vote."};
+  const blurbs={questions:"No questions yet. Ask the building anything, like how to reserve the common room or who to call about the garage door. Neighbors answer in the comments.",hoa:"No HOA notices right now. Board updates and reminders will show up here.",events:"No events on the calendar yet. A potluck, a game night or a holiday party in the common room is a great start.",outings:"No outings planned. Suggest a farmers market walk, a concert or a dinner out.",help:"Nobody needs a hand right now. Need a ride, a pet sitter or an extra pair of hands? Just ask.",recs:"No recommendations yet. Know a great handyman or dog walker? Share them.",share:"Nothing listed yet. Giving something away, selling furniture before a move, or have a ladder you could lend? List it here.",ideas:"No ideas yet. A lending library in the lobby? A rooftop movie night? Suggest it and let neighbors vote."};
   if(!list.length){$("#main").innerHTML=`<div class="empty"><h3 style="font-size:22px;color:var(--ink)">${q?"Nothing matches that search":"Nothing here yet"}</h3><p>${q?"Try another word.":blurbs[tab]}</p>${tab==="hoa"&&!isAdmin?"":`<button class="btn pri" data-new="${defKind()}">+ New post</button>`}</div>`;return}
   if(tab==="maint")return maintView(list);
   $("#main").innerHTML=`<div class="feed">${list.map(card).join("")}</div>`;
@@ -236,7 +237,7 @@ function maintView(list){
         <div class="acts" style="margin-top:6px">${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}${mine||isAdmin?`<button class="btn sm" data-del="${esc(p.key)}">${mine?"Delete":"Remove"}</button>`:""}</div></div>`:""}
      </div>`}).join("")}</section>`).join("")}`;
 }
-const defKind=()=>({events:"event",outings:"outing",help:"help",maint:"maint",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
+const defKind=()=>({events:"event",outings:"outing",help:"help",maint:"maint",questions:"q",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
 
 function card(p){
   const K=KINDS[p.kind],mine=p.author===me,rs=responders(p.key),iDid=rs.includes(me),th=threadOf(p.key),open=openThreads.has(p.key);
@@ -280,6 +281,7 @@ function homeView(ps){
   const next=ev[0];
   const line=next?`Next up: <b>${esc(next.title)}</b> on ${new Date(next.date+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}.`:"Nothing's on the calendar yet. Why not plan the first get-together?";
   const share=ps.filter(p=>KINDS[p.kind].tab==="share"&&!p.closed).length;
+  const qs=ps.filter(p=>p.kind==="q"&&!p.closed).sort((x,y)=>y.at-x.at);
   const fb=Object.entries(feedback).filter(([,m])=>isVer(m.author)).map(([id,m])=>({...m,id})).sort((x,y)=>y.at-x.at);
   const waiting=allPosts().filter(p=>p.pending).sort((a,b)=>a.at-b.at);
   const recs=ps.filter(p=>(p.kind==="rec"||p.kind==="maint")&&!p.pending).sort((a,b)=>b.at-a.at);
@@ -296,8 +298,9 @@ function homeView(ps){
     ${help.length?sec("Neighbors who could use a hand","",`<div class="feed">${help.slice(0,3).map(card).join("")}</div>`):""}
     ${sec("Ideas for the building",'<button class="btn link" data-new="idea">Suggest an idea</button>',ideas.length?`<div class="feed">${ideas.map(card).join("")}</div>`:`<p class="note" style="margin:0">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`)}
    </div><aside>
-    ${isAdmin?sec("Questions, comments & concerns","",fb.length?`<div class="feed">${fb.map(m=>`<div class="qmsg"><p>${esc(m.text)}</p><div class="note">${esc(nameOf(m.author))} · ${ago(m.at)} <button class="btn link sm" data-dq="${esc(m.id)}">Done</button></div></div>`).join("")}</div>`:`<p class="note" style="margin:0">No messages. Questions, comments and concerns that neighbors send you will show up here.</p>`)
-      :`<div class="qbox"><h3>Questions, comments or concerns?</h3><p class="note">Send a private note to the site admin. Only the admin sees it.</p><button class="btn pri" data-q>Send a note</button></div>`}
+    ${sec("Questions & concerns",qs.length?'<button class="btn link" data-t="questions">See all</button>':"",`${qs.length?`<div class="recList">${qs.slice(0,3).map(p=>`<button class="recMini" data-t="questions"><b>${esc(p.title)}</b><span>${esc(first(p.author))} · ${threadOf(p.key).length?threadOf(p.key).length+" "+(threadOf(p.key).length===1?"answer":"answers"):"no answers yet"}</span></button>`).join("")}</div>`:`<p class="note" style="margin:0">Ask the building a question, or raise a comment or concern. Everyone can see it and answer.</p>`}
+      <div class="acts" style="margin-top:10px"><button class="btn pri sm" data-new="q">Ask a question</button><button class="btn link sm" data-q>Or send a private note to the admin</button></div>`)}
+    ${isAdmin?sec("Private notes to you","",fb.length?`<div class="feed">${fb.map(m=>`<div class="qmsg"><p>${esc(m.text)}</p><div class="note">${esc(nameOf(m.author))} · ${ago(m.at)} <button class="btn link sm" data-dq="${esc(m.id)}">Done</button></div></div>`).join("")}</div>`:`<p class="note" style="margin:0">No private notes. Anything a neighbor sends you privately shows up here.</p>`):""}
     ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">Say hello when you see them around the building.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
     ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="maint">Recommend someone</button></div>`)}
    </aside></div>`;
@@ -358,8 +361,8 @@ function setKind(k,fresh){
   $("#lDate").textContent=k==="help"?"When do you need help?":"Date";
   if(fresh&&k==="event"&&!$("#fWhere").value)$("#fWhere").value="Common room";
   if(fresh&&k!=="event"&&$("#fWhere").value==="Common room")$("#fWhere").value="";
-  $("#fTitle").placeholder={hoa:"Electronic consent forms",event:"Game night & potluck",outing:"Saturday farmers market walk",rec:"Rosa's dog walking",maint:"Mike Lee, Lee Plumbing",free:"Bookshelf, good condition",sell:"Patio set, table and 4 chairs",lend:"Extension ladder, 8 ft",help:"Ride to the airport Friday morning",idea:"Lending library shelf in the lobby"}[k];
-  $("#fBody").placeholder={hoa:"What owners need to know or do, and by when.",event:"What to bring, who it's for, kids and pets welcome?",outing:"Meeting spot, cost, how we'll get there…",maint:"What they fixed for you, roughly what it cost, would you hire them again?",rec:"What they did for you, price, would you hire again?",free:"Size, condition, when it can be picked up…",sell:"Size, condition, why you're selling, when it can be picked up…",lend:"How long people can keep it, how to pick it up…",help:"Flight time, pet's routine, how long, what you can offer in return…",idea:"What it is and why it would make the building better."}[k];
+  $("#fTitle").placeholder={hoa:"Electronic consent forms",event:"Game night & potluck",outing:"Saturday farmers market walk",rec:"Rosa's dog walking",maint:"Mike Lee, Lee Plumbing",q:"How do I reserve the common room?",free:"Bookshelf, good condition",sell:"Patio set, table and 4 chairs",lend:"Extension ladder, 8 ft",help:"Ride to the airport Friday morning",idea:"Lending library shelf in the lobby"}[k];
+  $("#fBody").placeholder={hoa:"What owners need to know or do, and by when.",event:"What to bring, who it's for, kids and pets welcome?",outing:"Meeting spot, cost, how we'll get there…",q:"Add any details. Neighbors can answer in the comments.",maint:"What they fixed for you, roughly what it cost, would you hire them again?",rec:"What they did for you, price, would you hire again?",free:"Size, condition, when it can be picked up…",sell:"Size, condition, why you're selling, when it can be picked up…",lend:"How long people can keep it, how to pick it up…",help:"Flight time, pet's routine, how long, what you can offer in return…",idea:"What it is and why it would make the building better."}[k];
 }
 $("#kinds").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(b)setKind(b.dataset.k,true)});
 $("#form").addEventListener("submit",e=>{e.preventDefault();

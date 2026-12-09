@@ -132,7 +132,7 @@ h2.sec{font-size:26px;margin:32px 0 4px}
 .av{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:800 24px Archivo,sans-serif;color:#fff;grid-row:span 3;align-self:start}
 </style>
 <main class="wrap" id="main"><div class="panel"><h2>Opening the lobby…</h2><p class="note">Loading the board. If this doesn't change, make sure JavaScript is on.</p></div></main>
-<footer class="wrap site-ft"><p>Carlyle Connect is an independent site run by residents. It is not run by, affiliated with or endorsed by the Carlyle HOA, its board or building management. For official notices and HOA business, contact the board or management directly.</p><p style="margin-top:8px"><button class="btn link sm" id="qLink" hidden>Questions, comments or concerns? Send a note to the site admin</button></p></footer>
+<footer class="wrap site-ft"><p>Carlyle Connect is an independent site run by residents. It is not run by, affiliated with or endorsed by the Carlyle HOA, its board or building management. For official notices and HOA business, contact the board or management directly.</p><p style="margin-top:8px"><span id="qLink" hidden>Questions, comments or concerns? <button class="btn link sm" data-t="questions">Ask on the Questions board</button> or <button class="btn link sm" data-q>send a private note to the admin</button></span></p></footer>
 
 <style>
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;background:var(--sunsoft);border-radius:18px;padding:clamp(20px,3.5vw,36px);margin-top:12px}
@@ -178,8 +178,8 @@ dialog::backdrop{background:#0008}
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Post to the board</button></div>
 </form></dialog>
 <dialog id="qdlg"><form class="dlg" id="qform">
-  <h2 style="font-size:26px">Questions, comments or concerns</h2>
-  <p class="note">This goes privately to the site admin (a resident volunteer), not to the HOA. Your name is included so they can follow up with you.</p>
+  <h2 style="font-size:26px">Private note to the admin</h2>
+  <p class="note">For something you'd rather not post on the public Questions board. This goes privately to the site admin (a resident volunteer), not to the HOA. Your name is included so they can follow up with you.</p>
   <div class="fld"><label for="qText">Your note</label><textarea id="qText" maxlength="1000" placeholder="A question about the site, an idea, or something that worries you…"></textarea></div>
   <p class="msg" id="qMsg"></p>
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Send to the admin</button></div>
@@ -193,6 +193,6 @@ dialog::backdrop{background:#0008}
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
 </form></dialog>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
