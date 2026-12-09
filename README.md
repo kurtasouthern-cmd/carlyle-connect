@@ -2,7 +2,7 @@
 
 The private neighbor board for Carlyle residents: common room events, outings, recommendations, free stuff and lending, help requests, ideas, neighbor profiles and a thank-you wall.
 
-It's a static site hosted on GitHub Pages. Sign-in and data are handled by Firebase (free Spark plan).
+Live at https://carlyle-connect.web.app (Firebase Hosting, published automatically from this repo on every push to main). It's also served from GitHub Pages. Sign-in and data are handled by Firebase (free Spark plan).
 
 ## How verification works
 
