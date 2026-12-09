@@ -349,13 +349,14 @@ function openComposer(k,p){
   $("#dlgTitle").textContent=p?"Edit post":"New post";
   $("#fTitle").value=p?.title||"";$("#fDate").value=p?.date||"";$("#fTime").value=p?.time||"";
   $("#fWhere").value=p?.where??"";$("#fPrice").value=p?.price||"";$("#fBody").value=p?.body||"";$("#fContact").value=p?.contact||"";
-  $("#fCat").innerHTML="";
+  $("#fCat").innerHTML="";$("#fPriv").checked=false;
   $("#fMsg").textContent=!p&&!canPostNow()?`You've already posted in the last 24 hours, so this one will go to the admin for approval. (You can post freely again ${nextFreeAt()}.)`:"";setKind(kind,!p);$("#dlg").showModal();$("#fTitle").focus();
 }
 function setKind(k,fresh){
   kind=k;const K=KINDS[k];
   $("#kinds").innerHTML=Object.entries(KINDS).filter(([kk,v])=>!v.adminOnly||isAdmin).map(([kk,v])=>`<button type="button" class="btn sm ${kk===k?"on":""}" data-k="${kk}">${v.ico} ${esc(v.label)}</button>`).join("");
   $("#whenRow").hidden=!K.dated;$("#whereRow").hidden=!(k==="event"||k==="outing"||k==="help");
+  $("#privRow").hidden=k!=="q"||!!editing;if(k!=="q")$("#fPriv").checked=false;
   $("#catRow").hidden=k!=="rec"&&k!=="maint";$("#priceRow").hidden=k!=="sell";$("#contactRow").hidden=k!=="rec"&&k!=="maint";
   if(k==="rec"||k==="maint"){const cs=k==="maint"?MCATS:CATS,cur=editing?.cat||$("#fCat").value;$("#fCat").innerHTML=cs.map(c=>`<option ${cur===c?"selected":""}>${c}</option>`).join("")}
   $("#lDate").textContent=k==="help"?"When do you need help?":"Date";
@@ -382,6 +383,11 @@ $("#form").addEventListener("submit",e=>{e.preventDefault();
   $("#dlg").close();
   // when a post drops off the board: events after their date, recommendations never, everything else after 60 days
   p.exp=kind==="rec"||kind==="maint"?"9999-12-31":(K.dated&&p.date)?p.date:(editing?.exp&&editing.exp>=today()?editing.exp:plusDays(60));
+  if(!editing&&kind==="q"&&$("#fPriv").checked){
+    const text=(p.title+(p.body?"\n\n"+p.body:"")).slice(0,1000);
+    save(addDoc(collection(db,"feedback"),{author:me,text,at:Date.now()}));
+    return toast("Sent privately to the site admin. Only the admin can see it.");
+  }
   let msg="Post updated.";
   if(editing)save(updateDoc(doc(db,"posts",editing.key),p));
   else if(isAdmin){save(addDoc(collection(db,"posts"),{...p,author:me,r:{},c:{},pending:false}));msg="Posted to the board."}

@@ -172,6 +172,7 @@ dialog::backdrop{background:#0008}
   <div class="fld" id="whereRow"><label for="fWhere">Where</label><input id="fWhere" maxlength="80"></div>
   <div class="fld" id="priceRow" hidden><label for="fPrice">Price</label><input id="fPrice" maxlength="30" placeholder="40, or best offer"></div>
   <div class="fld" id="catRow"><label for="fCat">Category</label><select id="fCat"></select></div>
+  <div class="fld" id="privRow" hidden><label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer"><input type="checkbox" id="fPriv" style="width:20px;height:20px;margin-top:2px;flex:none"> <span><b>Send privately to the admin instead.</b> Only the site admin will see it, not your neighbors.</span></label></div>
   <div class="fld" id="contactRow"><label for="fContact">Their contact (phone, website)</label><input id="fContact" maxlength="120"></div>
   <div class="fld"><label for="fBody">Details</label><textarea id="fBody" maxlength="1500"></textarea></div>
   <p class="msg" id="fMsg"></p>
@@ -193,6 +194,6 @@ dialog::backdrop{background:#0008}
   <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
 </form></dialog>
 
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
