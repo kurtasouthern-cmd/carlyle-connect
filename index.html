@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carlyle Connect</title>
+<meta name="description" content="The private neighbor board for Carlyle residents."><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, neighborly, practical. IDEA: the lobby notice board by the mailboxes, plus the building's front porch.
+   PICTURE: the live board itself, an awning-striped header and a small building facade.
+   COLOUR and TYPE: awning teal, sun yellow, coral accent on white; Archivo signage + Public Sans.
+   LAYOUT: awning band, tab row, home digest of sections; boards of cards with big hanging dates; dialogs for composing. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1a1f);--card:light-dark(#ffffff,#13262d);--soft:light-dark(#f1f6f7,#10232a);--ink:light-dark(#142a31,#e8f1f3);--mute:light-dark(#566c73,#9db3b9);--line:light-dark(#d6e2e5,#25414a);--teal:#0f4c5c;--teal2:light-dark(#0f4c5c,#5cb7c9);--sun:#f6c445;--sunsoft:light-dark(#fff4d1,#2e2a14);--coral:#e8573a;--coralink:light-dark(#c2402a,#ff8b70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.btn.pri{background:var(--coral);border-color:var(--coral);color:#fff}.btn.sm{min-height:36px;padding:0 12px;font-size:14px}.btn.link{border:0;background:none;padding:0 4px;color:var(--teal2);min-height:36px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.awn{background:var(--teal);color:#fff}
+.stripes{height:22px;background:repeating-linear-gradient(90deg,#fff 0 36px,var(--teal) 36px 72px);-webkit-mask:radial-gradient(18px 14px at 18px 0,#000 98%,transparent) 0 0/36px 22px repeat-x;mask:radial-gradient(18px 14px at 18px 0,#000 98%,transparent) 0 0/36px 22px repeat-x}
+.hd{display:flex;align-items:center;gap:20px;padding-block:22px 18px;flex-wrap:wrap}
+.hd svg{flex:none}
+.hd h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+.hd p{margin:4px 0 0;color:#cfe6eb;max-width:56ch}
+.who{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.who .me{font-size:14px;color:#cfe6eb}
+.awn .btn{border-color:transparent;color:var(--ink)}.awn .btn.pri{color:#fff}
+[hidden]{display:none!important}
+</style>
+<header class="awn">
+  <div class="wrap hd">
+    <svg width="64" height="72" viewBox="0 0 64 72" aria-hidden="true"><rect x="6" y="10" width="52" height="60" rx="3" fill="#f6c445"/><rect x="6" y="64" width="52" height="6" fill="#d9a92c"/><path d="M2 12 L32 2 L62 12Z" fill="#e8573a"/><g fill="#0f4c5c"><rect x="13" y="18" width="10" height="9" rx="1"/><rect x="27" y="18" width="10" height="9" rx="1"/><rect x="41" y="18" width="10" height="9" rx="1"/><rect x="13" y="33" width="10" height="9" rx="1"/><rect x="27" y="33" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="33" width="10" height="9" rx="1"/><rect x="13" y="48" width="10" height="9" rx="1" fill="#fff6d6"/><rect x="41" y="48" width="10" height="9" rx="1"/><path d="M26 70 V53 a6 6 0 0 1 12 0 V70Z"/></g></svg>
+    <div><h1>Carlyle Connect</h1><p>Where Carlyle neighbors plan get-togethers, share what they have, lend a hand and say thanks.</p></div>
+    <div class="who"><span class="me" id="meLine"></span><button class="btn" id="thankBtn" hidden>Say thanks</button><button class="btn pri" id="newBtn" hidden>+ New post</button><button class="btn" id="outBtn" hidden>Sign out</button></div>
+  </div>
+  <div class="stripes"></div>
+</header>
+
+<style>
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-block:18px 6px;scrollbar-width:thin}
+.tab{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;white-space:nowrap}
+.tab[aria-selected=true]{background:var(--teal2);border-color:var(--teal2);color:var(--bg)}
+.tab .n{opacity:.7;font-weight:500;margin-left:4px}
+.tab.adm{border-color:var(--coral)}
+.search{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:10px}
+.search input{flex:1 1 240px;min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:16px}
+.note{font-size:14px;color:var(--mute)}
+</style>
+<nav class="wrap" id="nav" hidden>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="search" id="searchRow"><input id="q" type="search" placeholder="Search, e.g. plumber, airport, ladder, book club"><span class="note" id="count"></span></div>
+</nav>
+
+<style>
+main{padding-block:8px 64px}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-content:start;box-shadow:0 2px 0 var(--line)}
+.date{grid-row:span 3;width:64px;text-align:center;border-radius:10px;background:var(--soft);padding:8px 0;align-self:start}
+.date b{display:block;font:800 28px/1 Archivo,sans-serif;color:var(--coralink)}
+.date span{font-size:13px;color:var(--mute);white-space:nowrap}
+.date.ico{display:grid;place-items:center;height:64px;font-size:28px}
+.kind{font-size:13px;font-weight:600;color:var(--teal2)}
+.card h3{font-size:20px}
+.meta{font-size:14px;color:var(--mute)}
+.body{grid-column:1/-1;margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.ppl{grid-column:1/-1;font-size:14px;color:var(--mute);margin-top:6px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--sun);color:#3b2a00}
+.tag.done{background:var(--line);color:var(--ink)}
+.card.closed{opacity:.62}
+.on{background:var(--teal2)!important;color:var(--bg)!important;border-color:var(--teal2)!important}
+.thread{grid-column:1/-1;border-top:1.5px solid var(--line);margin-top:10px;padding-top:10px;display:grid;gap:8px}
+.cm{font-size:15px;overflow-wrap:anywhere}.cm b{font-weight:600}.cm .note{margin-left:6px}
+.cform{display:flex;gap:8px}.cform input{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-size:16px}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:32px;text-align:center;color:var(--mute)}
+.panel{max-width:680px;margin:24px auto;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:clamp(20px,4vw,36px)}
+.panel h2{font-size:30px;margin-bottom:8px}
+.fld{display:grid;gap:4px;margin-top:14px}
+.fld label{font-weight:600;font-size:15px}
+.fld input,.fld select,.fld textarea{min-height:44px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-size:16px;width:100%}
+.fld textarea{min-height:100px;resize:vertical}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 14px}
+.msg{margin-top:12px;font-weight:600;color:var(--coralink)}
+.list{display:grid;gap:10px;margin-top:12px}
+.mem{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px}
+.mem .grow{flex:1 1 220px}
+h2.sec{font-size:26px;margin:32px 0 4px}
+.secHd{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+.chipz{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;margin-top:6px}
+.chip{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.chip.match{background:var(--sun);border-color:var(--sun);color:#3b2a00;font-weight:600}
+.av{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:800 24px Archivo,sans-serif;color:#fff;grid-row:span 3;align-self:start}
+</style>
+<main class="wrap" id="main"><div class="panel"><h2>Opening the lobby…</h2><p class="note">Loading the board. If this doesn't change, make sure JavaScript is on.</p></div></main>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;background:var(--sunsoft);border-radius:18px;padding:clamp(20px,3.5vw,36px);margin-top:12px}
+.hero h2{font-size:clamp(30px,4.4vw,46px)}
+.hero p{margin:10px 0 0;max-width:52ch}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat{background:var(--card);border-radius:14px;padding:14px 16px;border:1.5px solid var(--line)}
+.stat b{display:block;font:800 clamp(30px,4vw,42px)/1 Archivo,sans-serif;color:var(--teal2)}
+.stat span{font-size:14px;color:var(--mute)}
+.nudge{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:2px solid var(--coral);border-radius:14px;padding:14px 18px;margin-top:16px}
+.nudge p{margin:0;flex:1 1 260px}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px;margin-top:12px}
+.ty{background:var(--sunsoft);border-radius:4px 14px 14px 14px;padding:16px 18px;border-left:5px solid var(--sun);position:relative}
+.ty.wel{border-left-color:var(--teal2);background:var(--soft)}
+.ty p{margin:6px 0 0;font-size:17px;overflow-wrap:anywhere}
+.ty .note{margin-top:8px}
+.rules{columns:2 280px;column-gap:28px;margin:10px 0 0;padding-left:20px}.rules li{margin-bottom:8px;break-inside:avoid}
+@media(max-width:720px){.hero{grid-template-columns:1fr}}
+</style>
+
+<style>
+dialog{border:none;border-radius:16px;padding:0;width:min(600px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0008}
+.dlg{padding:24px;max-height:88vh;overflow:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips button{min-height:40px}
+.dfoot{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+</style>
+<dialog id="dlg"><form class="dlg" id="form">
+  <h2 id="dlgTitle" style="font-size:26px">New post</h2>
+  <div class="fld"><label>What kind of post?</label><div class="chips" id="kinds"></div></div>
+  <div class="fld"><label for="fTitle">Title</label><input id="fTitle" required maxlength="90"></div>
+  <div class="row2" id="whenRow">
+    <div class="fld"><label for="fDate" id="lDate">Date</label><input id="fDate" type="date"></div>
+    <div class="fld"><label for="fTime">Time</label><input id="fTime" type="time"></div>
+  </div>
+  <div class="fld" id="whereRow"><label for="fWhere">Where</label><input id="fWhere" maxlength="80"></div>
+  <div class="fld" id="catRow"><label for="fCat">Category</label><select id="fCat"></select></div>
+  <div class="fld" id="contactRow"><label for="fContact">Their contact (phone, website)</label><input id="fContact" maxlength="120"></div>
+  <div class="fld"><label for="fBody">Details</label><textarea id="fBody" maxlength="1500"></textarea></div>
+  <p class="msg" id="fMsg"></p>
+  <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri">Post to the board</button></div>
+</form></dialog>
+<dialog id="tdlg"><form class="dlg" id="tform">
+  <h2 id="tTitle" style="font-size:26px">Thank a neighbor</h2>
+  <p class="note">Your note goes on the thank-you wall for the whole building to see.</p>
+  <div class="fld"><label for="tTo">Who are you thanking?</label><select id="tTo"></select></div>
+  <div class="fld"><label for="tText">Your note</label><textarea id="tText" maxlength="280" required placeholder="Thank you for watering my plants while I was away!"></textarea></div>
+  <p class="msg" id="tMsg"></p>
+  <div class="dfoot"><button type="button" class="btn" data-close-dlg>Cancel</button><button class="btn pri" id="tSave">Post to the wall</button></div>
+</form></dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

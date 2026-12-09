@@ -1,0 +1,363 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig, ADMIN_EMAIL } from "./config.js";
+
+const KINDS={
+  event:{label:"Common room event",tab:"events",ico:"🎉",dated:true,resp:"I'm going",respd:"Going"},
+  outing:{label:"Outing",tab:"outings",ico:"🚶",dated:true,resp:"Count me in",respd:"Joining"},
+  help:{label:"Help needed",tab:"help",ico:"🤝",dated:true,resp:"I can help",respd:"Offered to help",close:["Mark covered","Covered"]},
+  rec:{label:"Recommendation",tab:"recs",ico:"🔧",resp:"I've used them too",respd:"Also vouched for by"},
+  free:{label:"Free to a good home",tab:"share",ico:"🎁",resp:"I'd like it",respd:"Interested",close:["Mark taken","Taken"]},
+  lend:{label:"Available to borrow",tab:"share",ico:"🧰",resp:"I'd like to borrow",respd:"Asked to borrow",close:["Mark lent out","Lent out"]},
+  idea:{label:"Idea for the building",tab:"ideas",ico:"💡",resp:"+1 Great idea",respd:"Supported by"}
+};
+const TABS=[["home","Home"],["events","Events"],["outings","Outings"],["help","Help wanted"],["recs","Recommendations"],["share","Free & borrow"],["ideas","Ideas"],["neighbors","Neighbors"],["thanks","Thank-you wall"]];
+const CATS=["Handyman","Plumber","Electrician","Cleaner","Pet care","Babysitter","Movers","Painter","Locksmith","Restaurant or shop","Other"];
+const AVC=["#0f4c5c","#e8573a","#7a5af5","#1f8a70","#c9822b","#3d6fd6","#b8467a"];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const ago=t=>{const s=(Date.now()-t)/1000;if(s<3600)return Math.max(1,Math.round(s/60))+" min ago";if(s<86400)return Math.round(s/3600)+" h ago";const d=Math.round(s/86400);return d<14?d+" day"+(d>1?"s":"")+" ago":new Date(t).toLocaleDateString(undefined,{month:"short",day:"numeric"})};
+const tags=s=>String(s||"").split(",").map(x=>x.trim()).filter(Boolean);
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+let auth,db,me=null,authUser=null,isAdmin=false;
+let members={},verified={},posts={},resps={},kudos={},comments={},requests={};
+let tab=location.hash.slice(1)||"home",q="",editing=null,kind="event";const openThreads=new Set();
+let unsubs=[];
+
+function fail(t){$("#main").innerHTML=`<div class="panel"><h2>Can't open the board</h2><p>${esc(t)}</p></div>`}
+function toast(t){const m=$("#toast")||Object.assign(document.body.appendChild(document.createElement("div")),{id:"toast"});m.style.cssText="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;max-width:90vw;z-index:9";m.textContent=t;clearTimeout(m._t);m._t=setTimeout(()=>m.remove(),4500)}
+const save=p=>p.catch(e=>{console.error(e);toast(e.code==="permission-denied"?"You don't have permission to do that yet.":"That didn't save. Check your connection and try again.")});
+
+if(firebaseConfig.apiKey.startsWith("PASTE")){fail("Setup isn't finished: the Firebase settings in config.js still need to be filled in.")}
+else{
+  const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);
+  onAuthStateChanged(auth,u=>{stopAll();authUser=u;me=u?.uid||null;
+    isAdmin=!!u&&u.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase()&&u.emailVerified;
+    members={};verified={};posts={};resps={};kudos={};comments={};requests={};
+    if(!u)return authView();
+    $("#main").innerHTML=`<div class="panel"><h2>Opening the lobby…</h2></div>`;
+    let gotM=false,gotV=false;
+    unsubs.push(onSnapshot(doc(db,"members",me),s=>{if(s.exists())members[me]=s.data();else delete members[me];gotM=true;if(gotV)route()},e=>fail("Couldn't load your profile. "+e.message)));
+    unsubs.push(onSnapshot(doc(db,"verified",me),s=>{if(s.exists())verified[me]=s.data();else delete verified[me];gotV=true;if(gotM)route()},e=>fail("Couldn't check your verification. "+e.message)));
+  });
+}
+function stopAll(){unsubs.forEach(f=>f());unsubs=[];listening=false}
+let listening=false;
+function listenAll(){
+  if(listening)return;listening=true;
+  const watch=(name,into,key)=>unsubs.push(onSnapshot(collection(db,name),s=>{const o={};s.forEach(d=>o[d.id]=d.data());into(o);render()},e=>console.error(name,e)));
+  watch("members",o=>members=o);watch("verified",o=>verified=o);watch("posts",o=>posts=o);
+  watch("responses",o=>resps=o);watch("kudos",o=>kudos=o);watch("comments",o=>comments=o);
+  if(isAdmin)watch("requests",o=>requests=o);
+}
+function route(){
+  if(isAdmin&&members[me]&&!verified[me])save(setDoc(doc(db,"verified",me),{by:me,at:Date.now()}));
+  if(members[me]&&(verified[me]||isAdmin))listenAll();
+  render();
+}
+
+/* ---------- sign in ---------- */
+const AERR={"auth/invalid-credential":"That email and password don't match. Try again, or use “Forgot password”.","auth/invalid-email":"That doesn't look like an email address.","auth/email-already-in-use":"There's already an account with that email. Try signing in instead.","auth/weak-password":"Please use a password with at least 6 characters.","auth/missing-password":"Please enter a password.","auth/too-many-requests":"Too many tries. Please wait a few minutes.","auth/popup-closed-by-user":"The Google window was closed before finishing."};
+function authView(){
+  hideChrome();
+  $("#main").innerHTML=`<form class="panel" id="signin"><h2>Welcome to Carlyle Connect</h2>
+   <p>The private neighbor board for Carlyle residents. Sign in or create an account, then the building admin will verify that you live here.</p>
+   <button type="button" class="btn" id="gBtn" style="width:100%;margin-top:8px">Continue with Google</button>
+   <p class="note" style="text-align:center;margin:16px 0 0">or use your email</p>
+   <div class="fld"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required></div>
+   <div class="fld"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password" minlength="6"></div>
+   <p class="msg" id="aMsg" role="status"></p>
+   <div class="dfoot" style="justify-content:space-between"><button type="button" class="btn link" id="forgot">Forgot password?</button><span style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="create">Create account</button><button class="btn pri">Sign in</button></span></div></form>
+   ${previewCards()}`;
+  const msg=t=>$("#aMsg").textContent=t,creds=()=>[$("#aEmail").value.trim(),$("#aPass").value];
+  const err=e=>msg(AERR[e.code]||"Something went wrong: "+(e.message||e.code));
+  $("#gBtn").onclick=()=>{const p=new GoogleAuthProvider();signInWithPopup(auth,p).catch(e=>e.code==="auth/popup-blocked"?signInWithRedirect(auth,p):err(e))};
+  $("#signin").onsubmit=e=>{e.preventDefault();signInWithEmailAndPassword(auth,...creds()).catch(err)};
+  $("#create").onclick=()=>{const [em,pw]=creds();if(!em)return msg("Enter your email and choose a password first.");createUserWithEmailAndPassword(auth,em,pw).then(c=>sendEmailVerification(c.user).catch(()=>{})).catch(err)};
+  $("#forgot").onclick=()=>{const em=$("#aEmail").value.trim();if(!em)return msg("Type your email above first, then tap “Forgot password?”.");sendPasswordResetEmail(auth,em).then(()=>msg("Check your inbox for a reset link.")).catch(err)};
+}
+function previewCards(){return `<h2 class="sec" style="text-align:center">What's inside once you're verified</h2><div class="board" style="margin-top:16px">${[
+  ["🏠","This week at the Carlyle","A home page with what's coming up, who's new and who needs a hand."],
+  ["🎉","Events & outings","Game nights and potlucks in the common room, plus walks, concerts and dinners out."],
+  ["🤝","Help wanted","A ride to the airport, a dog sitter, a hand with a couch. Neighbors offer to help."],
+  ["🧰","Free & borrow","Give away what you don't need, and lend the ladder you use twice a year."],
+  ["🔧","Recommendations","Handymen, plumbers and sitters that neighbors have actually used."],
+  ["💛","Thank-you wall","Thank the neighbors who helped you, where everyone can see it."]
+].map(([i,t,d])=>`<div class="card"><div class="date ico" aria-hidden="true">${i}</div><h3>${t}</h3><p class="meta" style="grid-column:2">${d}</p></div>`).join("")}</div>`}
+function hideChrome(){$("#nav").hidden=true;$("#newBtn").hidden=true;$("#thankBtn").hidden=true;$("#meLine").textContent="";$("#outBtn").hidden=!authUser}
+
+/* ---------- helpers ---------- */
+const isVer=id=>!!verified[id]&&!!members[id];
+const first=id=>members[id]?.name?.split(" ")[0]||"Neighbor";
+const nameOf=id=>{const m=members[id];return m?`${m.name||"Neighbor"} (${m.unit||"?"})`:"A former neighbor"};
+const avatar=id=>{const n=members[id]?.name||"?";let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return `<div class="av" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(n.trim()[0]?.toUpperCase()||"?")}</div>`};
+const neighbors=()=>Object.keys(members).filter(isVer);
+const allPosts=()=>Object.entries(posts).filter(([,p])=>isVer(p.author)&&KINDS[p.kind]).map(([id,p])=>({...p,key:id}));
+const responders=key=>Object.values(resps).filter(r=>r.post===key&&isVer(r.user)).map(r=>r.user);
+const threadOf=key=>Object.entries(comments).filter(([,c])=>c.post===key&&isVer(c.author)).map(([id,c])=>({...c,id})).sort((a,b)=>a.at-b.at);
+const allKudos=()=>Object.entries(kudos).filter(([,k])=>isVer(k.author)).map(([id,k])=>({...k,id})).sort((a,b)=>b.at-a.at);
+const upcoming=p=>!KINDS[p.kind].dated||!p.date||p.date>=today();
+const byDate=(a,b)=>{const da=KINDS[a.kind].dated&&a.date,db_=KINDS[b.kind].dated&&b.date;if(da&&db_)return (a.date+(a.time||"")).localeCompare(b.date+(b.time||""));if(da)return -1;if(db_)return 1;return b.at-a.at};
+
+function render(){
+  if(!authUser)return;
+  const ae=document.activeElement,keep={},focusId=ae?.dataset?.cin;
+  document.querySelectorAll("[data-cin]").forEach(i=>keep[i.dataset.cin]=i.value);
+  const mine=members[me];$("#outBtn").hidden=false;
+  if(document.querySelector("#join")&&!render.force)return; // don't wipe a profile form being filled in
+  render.force=false;
+  if(!mine)return joinView();
+  if(!verified[me]&&!isAdmin)return pendingView(mine);
+  $("#meLine").textContent=`${mine.name} · Unit ${mine.unit}${isAdmin?" · Admin":""}`;
+  $("#nav").hidden=false;$("#newBtn").hidden=false;$("#thankBtn").hidden=false;
+  boardView();
+  document.querySelectorAll("[data-cin]").forEach(i=>{if(keep[i.dataset.cin])i.value=keep[i.dataset.cin]});
+  if(focusId)document.querySelector(`[data-cin="${CSS.escape(focusId)}"]`)?.focus();
+}
+
+/* ---------- profile ---------- */
+function profileFields(m){return `<div class="row2"><div class="fld"><label for="jName">Your name as neighbors know you</label><input id="jName" required maxlength="40" value="${esc(m.name)}"></div>
+  <div class="fld"><label for="jUnit">Unit number</label><input id="jUnit" required maxlength="10" value="${esc(m.unit)}"></div></div>
+  <div class="fld"><label for="jAbout">A line about you</label><input id="jAbout" maxlength="160" placeholder="Retired teacher, here since 2019, always up for a walk" value="${esc(m.about)}"></div>
+  <div class="fld"><label for="jInt">Interests (separate with commas)</label><input id="jInt" maxlength="160" placeholder="Gardening, board games, jazz, cooking" value="${esc(m.interests)}"></div>
+  <div class="row2"><div class="fld"><label for="jSkills">Happy to help with</label><input id="jSkills" maxlength="120" placeholder="Computers, sewing, Spanish" value="${esc(m.skills)}"></div>
+  <div class="fld"><label for="jPets">Pets in your home</label><input id="jPets" maxlength="60" placeholder="Biscuit, a beagle" value="${esc(m.pets)}"></div></div>
+  <div class="fld"><label for="jContact">Best way to reach you (only verified residents see this)</label><input id="jContact" maxlength="80" placeholder="Text 555-0134, or knock on my door" value="${esc(m.contact)}"></div>`}
+function joinView(m={},note=""){
+  const editingMe=!!members[me];
+  if(!editingMe)hideChrome();
+  const adminUnverified=authUser.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase()&&!authUser.emailVerified;
+  $("#main").innerHTML=`<form class="panel" id="join"><h2>${editingMe?"Edit your profile":"Introduce yourself"}</h2>
+  ${editingMe?"<p>Neighbors see this on the Neighbors page. Shared interests light up yellow.</p>":`<p>Signed in as ${esc(authUser.email)}. Tell neighbors who you are and the building admin will verify that you live here${isAdmin?" (you're the admin, so you're approved right away)":""}. Only name and unit are required.</p>`}
+  ${adminUnverified?`<p class="msg">You're the admin, but your email isn't confirmed yet. Click the link Firebase emailed you, then <button type="button" class="btn sm" id="reV">I've confirmed it</button></p>`:""}
+  ${profileFields(m)}
+  ${editingMe?"":`<div class="fld"><label for="jNote">Anything that helps the admin verify you (only the admin sees this)</label><input id="jNote" maxlength="140" placeholder="Owner or renter, move-in month, last name on the mailbox" value="${esc(note)}"></div>`}
+  <p class="msg" id="jMsg"></p><div class="dfoot"><button type="button" class="btn" id="jBack">${editingMe?"Cancel":"Sign out"}</button><button class="btn pri">${editingMe?"Save profile":"Request to join"}</button></div></form>`;
+  $("#reV")?.addEventListener("click",async()=>{await authUser.reload();await authUser.getIdToken(true);location.reload()});
+  $("#jBack").onclick=()=>{if(editingMe){render.force=true;$("#join").remove();render()}else signOut(auth)};
+  $("#join").onsubmit=async e=>{e.preventDefault();
+    const d={name:$("#jName").value.trim(),unit:$("#jUnit").value.trim().toUpperCase(),about:$("#jAbout").value.trim(),interests:$("#jInt").value.trim(),skills:$("#jSkills").value.trim(),pets:$("#jPets").value.trim(),contact:$("#jContact").value.trim(),at:members[me]?.at||Date.now()};
+    if(!d.name||!d.unit){$("#jMsg").textContent="Please add your name and unit.";return}
+    $("#jMsg").textContent="Saving…";
+    try{
+      if(!editingMe)await setDoc(doc(db,"requests",me),{note:$("#jNote").value.trim(),email:authUser.email||"",at:Date.now()});
+      await setDoc(doc(db,"members",me),d);
+      render.force=true;$("#join")?.remove();if(editingMe){tab="neighbors";toast("Profile saved.")}route();
+    }catch(err){$("#jMsg").textContent="Couldn't save: "+(err.code||err.message)}
+  };
+}
+function pendingView(m){
+  hideChrome();
+  $("#main").innerHTML=`<div class="panel"><h2>Thanks, ${esc(m.name)}! You're on the list.</h2>
+  <p>The building admin will confirm that you live in unit ${esc(m.unit)}. Once you're verified, this page opens up the board automatically, and neighbors will see you in the "New neighbors" corner so they can say hello.</p>
+  <p class="note">Tip: if it's been a few days, mention it to the admin next time you see them in the lobby.</p>
+  <div class="dfoot"><button class="btn" id="edit">Edit my request</button></div></div>`;
+  $("#edit").onclick=()=>joinView(m);
+}
+
+/* ---------- board ---------- */
+function boardView(){
+  const ps=allPosts().filter(upcoming);
+  const pending=Object.keys(members).filter(id=>!verified[id]);
+  const cnt=t=>ps.filter(p=>KINDS[p.kind].tab===t&&!p.closed).length;
+  if(!TABS.some(([k])=>k===tab))tab="home";
+  $("#tabs").innerHTML=TABS.map(([k,l])=>{let n="";if(k==="neighbors")n=isAdmin&&pending.length?`<span class="n">${pending.length} waiting</span>`:`<span class="n">${neighbors().length}</span>`;else if(k!=="home"&&k!=="thanks"){const c=cnt(k);n=c?`<span class="n">${c}</span>`:""}
+    return `<button class="tab ${k==="neighbors"&&isAdmin&&pending.length?"adm":""}" role="tab" data-t="${k}" aria-selected="${tab===k}">${esc(l)}${n}</button>`}).join("");
+  $("#searchRow").hidden=tab==="home"||tab==="thanks";
+  $("#count").textContent="";
+  if(tab==="home")return homeView(ps);
+  if(tab==="neighbors")return peopleView(pending);
+  if(tab==="thanks")return thanksView();
+  const qq=q.toLowerCase();
+  let list=ps.filter(p=>KINDS[p.kind].tab===tab&&(!qq||[p.title,p.body,p.where,p.cat,p.contact,nameOf(p.author)].join(" ").toLowerCase().includes(qq)));
+  if(tab==="ideas")list.sort((a,b)=>responders(b.key).length-responders(a.key).length||b.at-a.at);
+  else list.sort((a,b)=>(!!a.closed-!!b.closed)||byDate(a,b));
+  $("#count").textContent=list.length?`${list.length} post${list.length>1?"s":""}`:"";
+  const blurbs={events:"No events on the calendar yet. A potluck, a game night or a holiday party in the common room is a great start.",outings:"No outings planned. Suggest a farmers market walk, a concert or a dinner out.",help:"Nobody needs a hand right now. Need a ride, a pet sitter or an extra pair of hands? Just ask.",recs:"No recommendations yet. Know a great handyman or dog walker? Share them.",share:"Nothing to give away or lend yet. Have a ladder, a drill or a carpet cleaner that sits in a closet? List it.",ideas:"No ideas yet. A lending library in the lobby? A rooftop movie night? Suggest it and let neighbors vote."};
+  if(!list.length){$("#main").innerHTML=`<div class="empty"><h3 style="font-size:22px;color:var(--ink)">${q?"Nothing matches that search":"Nothing here yet"}</h3><p>${q?"Try another word.":blurbs[tab]}</p><button class="btn pri" data-new="${defKind()}">+ New post</button></div>`;return}
+  $("#main").innerHTML=`<div class="board">${list.map(card).join("")}</div>`;
+}
+const defKind=()=>({events:"event",outings:"outing",help:"help",recs:"rec",share:"free",ideas:"idea"}[tab]||"event");
+
+function card(p){
+  const K=KINDS[p.kind],mine=p.author===me,rs=responders(p.key),iDid=rs.includes(me),th=threadOf(p.key),open=openThreads.has(p.key);
+  let date=`<div class="date ico" aria-hidden="true">${K.ico}</div>`;
+  if(K.dated&&p.date){const [y,m,d]=p.date.split("-").map(Number);const dt=new Date(y,m-1,d);date=`<div class="date"><span>${dt.toLocaleDateString(undefined,{weekday:"short"})}</span><b>${d}</b><span>${MON[m-1]}</span></div>`}
+  const t=p.time?new Date("2000-01-01T"+p.time).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+  const bits=[p.where,t,p.cat].filter(Boolean).map(esc).join(" · ");
+  const contact=members[p.author]?.contact;
+  return `<article class="card ${p.closed?"closed":""}">${date}
+   <div class="kind">${esc(K.label)} ${p.closed?`<span class="tag done">${esc(K.close[1])}</span>`:""}</div>
+   <h3>${esc(p.title)}</h3>
+   <div class="meta">${bits?bits+"<br>":""}${esc(nameOf(p.author))} · ${ago(p.at)}</div>
+   ${p.body?`<p class="body">${esc(p.body)}</p>`:""}
+   ${p.contact?`<p class="body"><b>Contact:</b> ${esc(p.contact)}</p>`:""}
+   ${rs.length?`<div class="ppl"><b>${esc(K.respd)} (${rs.length}):</b> ${rs.map(id=>esc(nameOf(id))).join(", ")}</div>`:""}
+   ${!mine&&contact&&K.close?`<div class="ppl">Reach ${esc(first(p.author))}: ${esc(contact)}</div>`:""}
+   <div class="acts">
+    ${!mine&&!p.closed?`<button class="btn sm ${iDid?"on":""}" data-r="${esc(p.key)}">${iDid?"✓ ":""}${esc(K.resp)}</button>`:""}
+    <button class="btn sm link" data-th="${esc(p.key)}">💬 ${th.length?th.length+" comment"+(th.length>1?"s":""):"Comment"}</button>
+    ${mine&&K.close?`<button class="btn sm" data-close="${esc(p.key)}">${p.closed?"Reopen":esc(K.close[0])}</button>`:""}
+    ${mine?`<button class="btn sm" data-edit="${esc(p.key)}">Edit</button>`:""}
+    ${mine||isAdmin?`<button class="btn sm" data-del="${esc(p.key)}">${mine?"Delete":"Remove"}</button>`:""}
+   </div>
+   ${open?`<div class="thread">${th.map(c=>`<div class="cm"><b>${esc(first(c.author))}</b> <span class="note">${esc(members[c.author]?.unit||"")} · ${ago(c.at)}</span>${c.author===me||isAdmin?` <button class="btn link sm" data-dc="${esc(c.id)}">remove</button>`:""}<div>${esc(c.text)}</div></div>`).join("")}
+     <form class="cform" data-cf="${esc(p.key)}"><input data-cin="${esc(p.key)}" maxlength="400" placeholder="${p.kind==="event"?"I'll bring a salad!":"Write a comment"}" aria-label="Comment"><button class="btn sm pri">Send</button></form></div>`:""}
+  </article>`;
+}
+
+function homeView(ps){
+  const me_=members[me],nb=neighbors(),h=new Date().getHours();
+  const greet=h<12?"Good morning":h<18?"Good afternoon":"Good evening";
+  const ev=ps.filter(p=>p.kind==="event"||p.kind==="outing").sort(byDate);
+  const help=ps.filter(p=>p.kind==="help"&&!p.closed&&p.author!==me).sort(byDate);
+  const ks=allKudos(),month=Date.now()-30*864e5;
+  const favors=allPosts().filter(p=>p.closed&&KINDS[p.kind].close&&p.at>month).length+ks.filter(k=>k.type!=="welcome"&&k.at>month).length;
+  const fresh=nb.filter(id=>id!==me&&verified[id].at>month).sort((a,b)=>verified[b].at-verified[a].at);
+  const welcomed=new Set(ks.filter(k=>k.author===me&&k.type==="welcome").map(k=>k.to));
+  const ideas=ps.filter(p=>p.kind==="idea").sort((a,b)=>responders(b.key).length-responders(a.key).length).slice(0,3);
+  const next=ev[0];
+  const line=next?`Next up: <b>${esc(next.title)}</b> on ${new Date(next.date+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}.`:"Nothing's on the calendar yet. Why not plan the first get-together?";
+  $("#main").innerHTML=`<section class="hero"><div><h2>${greet}, ${esc(first(me))}.</h2><p>${line}</p>
+     <div class="acts" style="margin-top:16px"><button class="btn pri" data-new="event">Plan a get-together</button><button class="btn" data-new="help">Ask for a hand</button></div></div>
+    <div class="stats"><div class="stat"><b>${nb.length}</b><span>neighbors on Carlyle Connect</span></div><div class="stat"><b>${ev.length}</b><span>events and outings coming up</span></div>
+     <div class="stat"><b>${favors}</b><span>favors and thank-yous this month</span></div><div class="stat"><b>${ps.filter(p=>(p.kind==="free"||p.kind==="lend")&&!p.closed).length}</b><span>things to take or borrow</span></div></div></section>
+   ${!me_.about&&!me_.interests?`<div class="nudge"><p><b>Help neighbors get to know you.</b> Add a line about yourself and a few interests, so people who share them can find you.</p><button class="btn pri" data-editme>Finish my profile</button></div>`:""}
+   ${fresh.length?`<h2 class="sec">New neighbors</h2><p class="note">A friendly hello goes a long way when you've just moved in.</p><div class="board" style="margin-top:12px">${fresh.slice(0,6).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`:""}
+   <div class="secHd"><h2 class="sec">Coming up</h2>${ev.length>3?'<button class="btn link" data-t="events">See all events</button>':""}</div>
+   ${ev.length?`<div class="board" style="margin-top:12px">${ev.slice(0,3).map(card).join("")}</div>`:`<div class="empty" style="margin-top:12px">No events yet. A potluck or game night in the common room is an easy first one. <button class="btn pri" data-new="event">Plan one</button></div>`}
+   ${help.length?`<h2 class="sec">Neighbors who could use a hand</h2><div class="board" style="margin-top:12px">${help.slice(0,3).map(card).join("")}</div>`:""}
+   <div class="secHd"><h2 class="sec">Thank-you wall</h2><button class="btn link" data-t="thanks">See the whole wall</button></div>
+   ${ks.length?`<div class="wall">${ks.slice(0,6).map(tyNote).join("")}</div>`:`<div class="empty" style="margin-top:12px">Has a neighbor helped you out? Be the first to say thanks where everyone can see it. <button class="btn pri" data-thank="">Say thanks</button></div>`}
+   <div class="secHd"><h2 class="sec">Ideas for the building</h2><button class="btn link" data-new="idea">Suggest an idea</button></div>
+   ${ideas.length?`<div class="board" style="margin-top:12px">${ideas.map(card).join("")}</div>`:`<p class="note">Have an idea, like a lending library in the lobby or a rooftop movie night? Suggest it and neighbors can +1 it.</p>`}
+   <h2 class="sec">How we look out for each other</h2>
+   <ul class="rules"><li><b>Be kind and assume the best.</b> We share walls, elevators and a common room.</li><li><b>Say thanks.</b> A note on the wall makes helping feel worth it.</li><li><b>Keep the common room as you found it.</b> Hosts tidy up after their events.</li><li><b>Close the loop.</b> Mark things taken or covered so nobody knocks on your door for nothing.</li><li><b>Recommend people you've actually used.</b> Your neighbors are trusting you.</li><li><b>Keep it in the building.</b> Don't share neighbors' details outside Carlyle Connect.</li></ul>`;
+}
+
+function personCard(id,welcomedAlready,admin){
+  const m=members[id],mineInt=tags(members[me]?.interests).map(s=>s.toLowerCase());
+  const ints=tags(m.interests),shared=ints.filter(i=>mineInt.includes(i.toLowerCase())&&id!==me);
+  const isNew=verified[id]?.at>Date.now()-30*864e5,req=requests[id];
+  return `<article class="card">${avatar(id)}
+   <div class="kind">Unit ${esc(m.unit)}${isNew?' <span class="tag">New neighbor</span>':""}${id===me?" · you":""}</div>
+   <h3>${esc(m.name)}</h3>
+   <div class="meta">${esc(m.about||"")}</div>
+   ${ints.length?`<div class="chipz">${ints.map(i=>`<span class="chip ${shared.includes(i)?"match":""}">${esc(i)}</span>`).join("")}</div>`:""}
+   ${shared.length?`<div class="ppl">You both like ${esc(shared.join(", "))}.</div>`:""}
+   ${m.skills?`<div class="ppl"><b>Happy to help with:</b> ${esc(m.skills)}</div>`:""}
+   ${m.pets?`<div class="ppl"><b>Pets:</b> ${esc(m.pets)}</div>`:""}
+   ${m.contact&&id!==me?`<div class="ppl"><b>Reach them:</b> ${esc(m.contact)}</div>`:""}
+   ${admin==="p"&&req?`<div class="ppl"><b>Signed in as:</b> ${esc(req.email)}${req.note?`<br><b>Note to admin:</b> ${esc(req.note)}`:""}</div>`:""}
+   <div class="acts">${id===me?'<button class="btn sm" data-editme>Edit my profile</button>':isNew&&!welcomedAlready&&!admin?`<button class="btn sm pri" data-welcome="${esc(id)}">👋 Welcome ${esc(first(id))}</button>`:admin!=="p"?`<button class="btn sm" data-thank="${esc(id)}">Say thanks</button>`:""}
+    ${admin==="p"?`<button class="btn sm pri" data-ok="${esc(id)}">Verify</button><button class="btn sm" data-no="${esc(id)}">Decline</button>`:""}
+    ${admin==="v"&&id!==me?`<button class="btn sm" data-un="${esc(id)}">Remove access</button>`:""}</div></article>`;
+}
+function peopleView(pending){
+  const qq=q.toLowerCase();
+  const ver=neighbors().filter(id=>!qq||Object.values(members[id]).join(" ").toLowerCase().includes(qq)).sort((a,b)=>String(members[a].unit).localeCompare(String(members[b].unit),undefined,{numeric:true}));
+  const welcomed=new Set(allKudos().filter(k=>k.author===me&&k.type==="welcome").map(k=>k.to));
+  $("#count").textContent=`${ver.length} neighbor${ver.length===1?"":"s"}`;
+  $("#main").innerHTML=`${isAdmin?`<h2 class="sec" style="margin-top:8px">Waiting for verification</h2><p class="note">Check each name and unit against the resident list before verifying. Declined requests are deleted.</p>${pending.length?`<div class="board" style="margin-top:12px">${pending.map(id=>personCard(id,true,"p")).join("")}</div>`:'<div class="empty" style="margin-top:12px">No one is waiting.</div>'}`:""}
+   <h2 class="sec">Your neighbors</h2><p class="note">Interests you share are highlighted in yellow. Search by name, unit, interest or skill.</p>
+   <div class="board" style="margin-top:12px">${ver.map(id=>personCard(id,welcomed.has(id),isAdmin?"v":"")).join("")}</div>`;
+}
+function tyNote(k){
+  return `<div class="ty ${k.type==="welcome"?"wel":""}"><b>${k.type==="welcome"?"👋 Welcome":"💛 Thank you"}, ${esc(members[k.to]?first(k.to)+" ("+members[k.to].unit+")":"neighbor")}!</b><p>${esc(k.text)}</p>
+    <div class="note">From ${esc(nameOf(k.author))} · ${ago(k.at)}${k.author===me||isAdmin?` <button class="btn link sm" data-dk="${esc(k.id)}">remove</button>`:""}</div></div>`;
+}
+function thanksView(){
+  const ks=allKudos();
+  $("#main").innerHTML=`<div class="secHd"><div><h2 class="sec" style="margin-top:8px">Thank-you wall</h2><p class="note">Every favor, welcome and kind word from around the building.</p></div><button class="btn pri" data-thank="">Say thanks</button></div>
+  ${ks.length?`<div class="wall">${ks.map(tyNote).join("")}</div>`:`<div class="empty" style="margin-top:12px">The wall is empty. Has someone held the door, watered your plants or lent you a drill? Thank them here.</div>`}`;
+}
+
+/* ---------- post composer ---------- */
+function openComposer(k,p){
+  editing=p||null;kind=p?.kind||k||"event";
+  $("#dlgTitle").textContent=p?"Edit post":"New post";
+  $("#fTitle").value=p?.title||"";$("#fDate").value=p?.date||"";$("#fTime").value=p?.time||"";
+  $("#fWhere").value=p?.where??"";$("#fBody").value=p?.body||"";$("#fContact").value=p?.contact||"";
+  $("#fCat").innerHTML=CATS.map(c=>`<option ${p?.cat===c?"selected":""}>${c}</option>`).join("");
+  $("#fMsg").textContent="";setKind(kind,!p);$("#dlg").showModal();$("#fTitle").focus();
+}
+function setKind(k,fresh){
+  kind=k;const K=KINDS[k];
+  $("#kinds").innerHTML=Object.entries(KINDS).map(([kk,v])=>`<button type="button" class="btn sm ${kk===k?"on":""}" data-k="${kk}">${v.ico} ${esc(v.label)}</button>`).join("");
+  $("#whenRow").hidden=!K.dated;$("#whereRow").hidden=!(k==="event"||k==="outing"||k==="help");
+  $("#catRow").hidden=k!=="rec";$("#contactRow").hidden=k!=="rec";
+  $("#lDate").textContent=k==="help"?"When do you need help?":"Date";
+  if(fresh&&k==="event"&&!$("#fWhere").value)$("#fWhere").value="Common room";
+  if(fresh&&k!=="event"&&$("#fWhere").value==="Common room")$("#fWhere").value="";
+  $("#fTitle").placeholder={event:"Game night & potluck",outing:"Saturday farmers market walk",rec:"Mike's Handyman Service",free:"Bookshelf, good condition",lend:"Extension ladder, 8 ft",help:"Ride to the airport Friday morning",idea:"Lending library shelf in the lobby"}[k];
+  $("#fBody").placeholder={event:"What to bring, who it's for, kids and pets welcome?",outing:"Meeting spot, cost, how we'll get there…",rec:"What they did for you, price, would you hire again?",free:"Size, condition, when it can be picked up…",lend:"How long people can keep it, how to pick it up…",help:"Flight time, pet's routine, how long, what you can offer in return…",idea:"What it is and why it would make the building better."}[k];
+}
+$("#kinds").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(b)setKind(b.dataset.k,true)});
+$("#form").addEventListener("submit",e=>{e.preventDefault();
+  const K=KINDS[kind];const p={author:me,kind,title:$("#fTitle").value.trim(),body:$("#fBody").value.trim(),at:editing?.at||Date.now(),closed:editing?.closed||false,date:"",time:"",where:"",cat:"",contact:""};
+  if(K.dated){p.date=$("#fDate").value;p.time=$("#fTime").value}
+  if(!$("#whereRow").hidden)p.where=$("#fWhere").value.trim();
+  if(kind==="rec"){p.cat=$("#fCat").value;p.contact=$("#fContact").value.trim()}
+  if(!p.title){$("#fMsg").textContent="Please add a title.";return}
+  if((kind==="event"||kind==="outing")&&!p.date){$("#fMsg").textContent="Please pick a date.";return}
+  if(p.date&&p.date<today()){$("#fMsg").textContent="That date has already passed.";return}
+  $("#dlg").close();
+  save(editing?setDoc(doc(db,"posts",editing.key),p):addDoc(collection(db,"posts"),p));
+  if(!editing&&tab!=="home")tab=K.tab;
+  toast(editing?"Post updated.":"Posted to the board.");
+});
+
+/* ---------- thanks composer ---------- */
+function openThanks(to,text,type){
+  const nb=neighbors().filter(id=>id!==me).sort((a,b)=>members[a].name.localeCompare(members[b].name));
+  if(!nb.length){toast("Once neighbors join, you can thank them here.");return}
+  $("#tTo").innerHTML=nb.map(id=>`<option value="${esc(id)}" ${id===to?"selected":""}>${esc(nameOf(id))}</option>`).join("");
+  $("#tText").value=text||"";$("#tMsg").textContent="";$("#tform").dataset.type=type||"thanks";
+  $("#tTitle").textContent=type==="welcome"?"Welcome a new neighbor":"Thank a neighbor";
+  $("#tText").placeholder=type==="welcome"?"Welcome to the building! I'm in 5C if you need anything.":"Thank you for watering my plants while I was away!";
+  $("#tdlg").showModal();$("#tText").focus();
+}
+$("#tform").addEventListener("submit",e=>{e.preventDefault();
+  const k={author:me,to:$("#tTo").value,text:$("#tText").value.trim(),type:$("#tform").dataset.type,at:Date.now()};
+  if(!k.text){$("#tMsg").textContent="Write a short note first.";return}
+  $("#tdlg").close();save(addDoc(collection(db,"kudos"),k));toast(k.type==="welcome"?"Welcome posted!":"Posted to the thank-you wall.");
+});
+
+/* ---------- events ---------- */
+const confirmed=new Set();
+document.addEventListener("submit",e=>{const f=e.target.closest("[data-cf]");if(!f)return;e.preventDefault();
+  const inp=f.querySelector("input"),text=inp.value.trim();if(!text)return;inp.value="";
+  save(addDoc(collection(db,"comments"),{author:me,post:f.dataset.cf,text,at:Date.now()}));
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(b.hasAttribute("data-close-dlg"))return b.closest("dialog").close();
+  if(b.id==="outBtn")return signOut(auth);
+  if(b.id==="newBtn")return openComposer(defKind());
+  if(b.id==="thankBtn")return openThanks();
+  if(b.hasAttribute("data-editme"))return joinView(members[me]);
+  if(d.new)return openComposer(d.new);
+  if(d.t){render.force=true;tab=d.t;q="";$("#q").value="";history.replaceState(null,"","#"+tab);render();return scrollTo({top:0})}
+  if(d.thank!==undefined)return openThanks(d.thank);
+  if(d.welcome)return openThanks(d.welcome,"","welcome");
+  if(d.th){openThreads.has(d.th)?openThreads.delete(d.th):openThreads.add(d.th);render();if(openThreads.has(d.th))document.querySelector(`[data-cin="${CSS.escape(d.th)}"]`)?.focus();return}
+  if(d.r){const id=d.r+"_"+me;return save(resps[id]?deleteDoc(doc(db,"responses",id)):setDoc(doc(db,"responses",id),{post:d.r,user:me,at:Date.now()}))}
+  if(d.edit){const p=allPosts().find(x=>x.key===d.edit);if(p)openComposer(p.kind,p);return}
+  if(d.close){const p=posts[d.close];if(!p)return;save(updateDoc(doc(db,"posts",d.close),{closed:!p.closed}));
+    if(!p.closed&&p.kind==="help"){const rs=responders(d.close);if(rs.length)setTimeout(()=>openThanks(rs[0],`Thank you for helping with "${p.title}"!`),300)}return}
+  if(d.del||d.no||d.un||d.dc||d.dk){
+    const k=d.del||d.no||d.un||d.dc||d.dk;if(!confirmed.has(k)){confirmed.add(k);b.textContent="Tap again to confirm";setTimeout(()=>confirmed.delete(k),4000);return}
+    confirmed.delete(k);
+    if(d.del)return save(deleteDoc(doc(db,"posts",k)));
+    if(d.dc)return save(deleteDoc(doc(db,"comments",k)));
+    if(d.dk)return save(deleteDoc(doc(db,"kudos",k)));
+    if(d.no)return save(Promise.all([deleteDoc(doc(db,"members",k)),deleteDoc(doc(db,"requests",k))]));
+    if(d.un)return save(deleteDoc(doc(db,"verified",k)));
+  }
+  if(d.ok)return save(setDoc(doc(db,"verified",d.ok),{by:me,at:Date.now()})).then(()=>toast("Verified. They'll show up as a new neighbor."));
+});
+$("#q").addEventListener("input",e=>{q=e.target.value;render()});
+addEventListener("hashchange",()=>{const t=location.hash.slice(1);if(t&&t!==tab){tab=t;render()}});

@@ -1,0 +1,69 @@
+rules_version = '2';
+// Carlyle Connect security rules.
+// Paste this into Firebase console > Firestore Database > Rules, then Publish.
+// Replace kurtasouthern@gmail.com with the admin's sign-in email (same as config.js).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'kurtasouthern@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function isVerified() {
+      return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/verified/$(request.auth.uid)));
+    }
+    function setsMe(field) { return signedIn() && request.resource.data[field] == request.auth.uid; }
+    function ownsIt(field) { return signedIn() && resource.data[field] == request.auth.uid; }
+    function textOk(max) { return request.resource.data.text is string && request.resource.data.text.size() <= max; }
+
+    // Resident profiles. Everyone writes only their own.
+    match /members/{uid} {
+      allow read: if isVerified() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.unit is string && request.resource.data.unit.size() <= 12;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // Private note to the admin for verification.
+    match /requests/{uid} {
+      allow read, write: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // Who the admin has verified. Only the admin can write.
+    match /verified/{uid} {
+      allow read: if isVerified() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    // Board posts: only verified residents can read or post.
+    match /posts/{id} {
+      allow read: if isVerified();
+      allow create: if isVerified() && setsMe('author')
+        && request.resource.data.title is string && request.resource.data.title.size() <= 120;
+      allow update: if isVerified() && ownsIt('author') && request.resource.data.author == resource.data.author;
+      allow delete: if isAdmin() || (isVerified() && ownsIt('author'));
+    }
+
+    // RSVPs, "I can help", +1s. One per person per post.
+    match /responses/{id} {
+      allow read: if isVerified();
+      allow create: if isVerified() && setsMe('user') && id == request.resource.data.post + '_' + request.auth.uid;
+      allow delete: if isAdmin() || ownsIt('user');
+    }
+
+    match /comments/{id} {
+      allow read: if isVerified();
+      allow create: if isVerified() && setsMe('author') && textOk(400);
+      allow delete: if isAdmin() || ownsIt('author');
+    }
+
+    // Thank-you wall and welcomes.
+    match /kudos/{id} {
+      allow read: if isVerified();
+      allow create: if isVerified() && setsMe('author') && textOk(280);
+      allow delete: if isAdmin() || ownsIt('author');
+    }
+  }
+}
