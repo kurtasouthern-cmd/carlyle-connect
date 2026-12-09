@@ -1,18 +1,23 @@
 # Publishes the site to https://carlyle-connect.web.app on every push to main.
-# Needs the repository secret FIREBASE_SERVICE_ACCOUNT (the Firebase project's service account key, as JSON).
+# Signs in to Google without a key file (see setup/publish-access.sh).
 name: Publish to carlyle-connect.web.app
 on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: google-github-actions/auth@v2
         with:
-          repoToken: "${{ secrets.GITHUB_TOKEN }}"
-          firebaseServiceAccount: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}"
-          projectId: carlyle-connect
-          channelId: live
+          workload_identity_provider: projects/301255491314/locations/global/workloadIdentityPools/github/providers/carlyle-repo
+          service_account: github-deploy@carlyle-connect.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npx --yes firebase-tools@14 deploy --only hosting --project carlyle-connect --non-interactive
