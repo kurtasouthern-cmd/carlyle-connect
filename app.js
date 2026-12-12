@@ -220,7 +220,7 @@ function joinView(m={},note=""){
 function pendingView(m){
   hideChrome();
   $("#main").innerHTML=`<div class="panel"><h2>Thanks, ${esc(m.name)}! You're on the list.</h2>
-  <p>The site admin will confirm that you live in unit ${esc(m.unit)}. Once you're verified, this page opens up the board automatically, and neighbors will see you in the "New neighbors" corner so they can say hello.</p>
+  <p>The site admin will confirm that you live in unit ${esc(m.unit)}. Once you're verified, this page opens up the board automatically.</p>
   <p class="note">Tip: if it's been a few days, mention it to the admin next time you see them in the lobby.</p>
   <div class="dfoot"><button class="btn" id="edit">Edit my request</button></div></div>`;
   $("#edit").onclick=()=>joinView(m,m.note||"");
@@ -303,7 +303,6 @@ function homeView(ps){
   const help=ps.filter(p=>p.kind==="help"&&!p.closed&&p.author!==me).sort(byDate);
   const ks=allKudos(),month=Date.now()-30*864e5;
   const favors=allPosts().filter(p=>p.closed&&KINDS[p.kind].close&&p.at>month).length+ks.filter(k=>k.type!=="welcome"&&k.at>month).length;
-  const fresh=nb.filter(id=>id!==me&&vAt(id)>month).sort((a,b)=>vAt(b)-vAt(a));
   const welcomed=new Set(ks.filter(k=>k.author===me&&k.type==="welcome").map(k=>k.to));
   const ideas=ps.filter(p=>p.kind==="idea").sort((a,b)=>responders(b.key).length-responders(a.key).length).slice(0,3);
   const next=ev[0];
@@ -329,7 +328,6 @@ function homeView(ps){
     ${sec("Questions & concerns",qs.length?'<button class="btn link" data-t="questions">See all</button>':"",`${qs.length?`<div class="recList">${qs.slice(0,3).map(p=>`<button class="recMini" data-t="questions"><b>${esc(p.title)}</b><span>${esc(first(p.author))} · ${threadOf(p.key).length?threadOf(p.key).length+" "+(threadOf(p.key).length===1?"answer":"answers"):"no answers yet"}</span></button>`).join("")}</div>`:`<p class="note" style="margin:0">Ask the building a question, or raise a comment or concern. Everyone can see it and answer.</p>`}
       <div class="acts" style="margin-top:10px"><button class="btn pri sm" data-new="q">Ask a question</button><button class="btn link sm" data-q>Or send a private note to the admin</button></div>`)}
     ${isAdmin?sec("Private notes to you","",fb.length?`<div class="feed">${fb.map(m=>`<div class="qmsg"><p>${esc(m.text)}</p><div class="note">${esc(nameOf(m.author))} · ${ago(m.at)} <button class="btn link sm" data-dq="${esc(m.id)}">Done</button></div></div>`).join("")}</div>`:`<p class="note" style="margin:0">No private notes. Anything a neighbor sends you privately shows up here.</p>`):""}
-    ${fresh.length?sec("New neighbors","",`<p class="note" style="margin:0 0 10px">Say hello when you see them around the building.</p><div class="feed">${fresh.slice(0,4).map(id=>personCard(id,welcomed.has(id))).join("")}</div>`):""}
     ${sec("House rules","",rulesList())}
     ${sec("Recommended by neighbors",recs.length>4?'<button class="btn link" data-t="recs">See all</button>':"",recs.length?`<div class="recList">${recs.slice(0,4).map(recItem).join("")}</div>`:`<div class="empty">Know a great plumber, cleaner or dog walker? Share them with the building.<br><br><button class="btn pri" data-new="maint">Recommend someone</button></div>`)}
    </aside></div>`;
